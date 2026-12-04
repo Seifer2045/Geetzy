@@ -6,6 +6,8 @@ import type { User } from '@/api/types';
 import { signInWithGoogleNative, signOutGoogle } from '@/auth/google';
 import { getSupabase } from '@/auth/supabase';
 import { env } from '@/config/env';
+import { getT } from '@/i18n';
+import { unregisterDevice } from '@/notifications/push';
 
 type AuthState = {
   user: User | null;
@@ -27,7 +29,7 @@ const demoUser = (phone: string | null): User => ({
 
 const toUser = (u: SupabaseUser): User => ({
   id: u.id,
-  name: u.user_metadata.full_name ?? u.user_metadata.name ?? u.email?.split('@')[0] ?? 'Friend',
+  name: u.user_metadata.full_name ?? u.user_metadata.name ?? u.email?.split('@')[0] ?? getT().errors.friend,
   email: u.email ?? '',
   phone: u.phone || null,
 });
@@ -58,6 +60,8 @@ export const useAuthStore = create<AuthState>()(
       },
 
       signOut: async () => {
+        // While the session still exists (the call needs it): this phone stops getting the user's pushes. Max 3 s.
+        await Promise.race([unregisterDevice(), wait(3000)]);
         set({ user: null });
         if (!env.realAuth) return;
         await Promise.all([getSupabase().auth.signOut(), signOutGoogle()]);

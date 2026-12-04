@@ -1,7 +1,7 @@
-import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated from 'react-native-reanimated';
-import { useTemplates } from '@/api/hooks';
+import { useDisplayName, useHome, useUnreadCount } from '@/api/hooks';
 import type { Template } from '@/api/types';
 import { useCategoryTiles } from '@/hooks/useCategoryTiles';
 import {
@@ -15,11 +15,14 @@ import {
   Screen,
   SectionHeader,
   TAB_BAR_SPACE,
-  TemplateCard,
+  TemplateGrid,
+  TemplateGridSkeleton,
+  useTemplateGrid,
   Vinyl,
 } from '@/components';
-import { useAuthStore } from '@/store/auth';
-import { colors, enterUp, gradients, radius, screenPadding, shadows, stagger } from '@/theme';
+import { useAutoplayRows } from '@/hooks/useAutoplayRows';
+import { useT } from '@/i18n';
+import { colors, enterUp, fonts, gradients, radius, screenPadding, shadows, stagger } from '@/theme';
 import { greeting, initials } from '@/utils/format';
 
 
@@ -31,17 +34,21 @@ const openTemplates = (occasion?: string) => {
 const openTemplate = (t: Template) => router.push({ pathname: '/create/template/[id]', params: { id: t.id } });
 
 export default function Home() {
+  const t = useT();
   const tiles = useCategoryTiles();
-  const user = useAuthStore((s) => s.user);
-  const { data: templates = [] } = useTemplates();
-  const trending = templates.filter((t) => t.trending);
-  const firstName = user?.name.split(' ')[0] ?? 'there';
+  const { data: picks = [], isLoading } = useHome();
+  const { cardW, cardH, rowHeights } = useTemplateGrid(picks.length);
+  // The grid row in the middle of the screen plays its previews silently (as on Explore).
+  const autoplay = useAutoplayRows(rowHeights);
+  const name = useDisplayName(); // the name confirmed in onboarding
+  const firstName = name.split(' ')[0] || t.home.there;
+  const unread = useUnreadCount();
 
   return (
-    <Screen glow="top" bottomInset={TAB_BAR_SPACE} contentStyle={{ gap: 22 }}>
+    <Screen glow="top" bottomInset={TAB_BAR_SPACE} contentStyle={{ gap: 22 }} scrollProps={autoplay.scrollProps}>
       {/* Header */}
       <Animated.View entering={enterUp(stagger(0))} style={styles.header}>
-        <Avatar text={initials(user?.name ?? 'R')[0] ?? 'R'} />
+        <Avatar text={initials(name || 'R')[0] ?? 'R'} />
         <View style={{ flex: 1 }}>
           <AppText variant="caption" color="muted">
             {greeting()}
@@ -50,27 +57,41 @@ export default function Home() {
             {firstName}
           </AppText>
         </View>
-        <IconButton icon="bell" label="Notifications">
+        <IconButton
+          icon="bell"
+          label={unread ? t.home.notificationsUnread(unread) : t.home.notifications}
+          onPress={() => router.push('/notifications')}
+        >
           <Icon name="bell" size={20} />
-          <View style={styles.dot} />
+          {unread > 0 ? (
+            unread > 1 ? (
+              <View style={styles.count}>
+                <AppText variant="micro" style={styles.countText}>
+                  {unread > 9 ? '9+' : unread}
+                </AppText>
+              </View>
+            ) : (
+              <View style={styles.dot} />
+            )
+          ) : null}
         </IconButton>
       </Animated.View>
 
       {/* Hero */}
       <Animated.View entering={enterUp(stagger(1))} style={{ paddingHorizontal: screenPadding }}>
-        <PressableScale onPress={() => openTemplates('birthday')} style={[styles.heroShadow]} accessibilityRole="button" accessibilityLabel="Create a song gift">
+        <PressableScale onPress={() => openTemplates('birthday')} style={[styles.heroShadow]} accessibilityRole="button" accessibilityLabel={t.home.heroLabel}>
           <GradientFill colors={gradients.hero} style={styles.hero}>
             <View style={styles.heroShine} />
             <View style={{ flex: 1, gap: 10 }}>
               <View style={styles.pill}>
-                <AppText variant="micro">NEW · ₹49 per gift</AppText>
+                <AppText variant="micro">{t.home.heroPill}</AppText>
               </View>
-              <AppText variant="h3" style={{ fontFamily: 'Inter_700Bold', fontSize: 21, lineHeight: 25 }}>
-                {'Make their day\nwith a song'}
+              <AppText variant="h3" style={{ fontFamily: fonts.bold, fontSize: 21, lineHeight: 25 }}>
+                {t.home.heroTitle}
               </AppText>
               <View style={styles.cta}>
                 <AppText variant="label" style={{ color: colors.ink }}>
-                  Create now
+                  {t.home.createNow}
                 </AppText>
                 <Icon name="arrowRight" size={16} color={colors.ink} strokeWidth={2.2} />
               </View>
@@ -85,7 +106,7 @@ export default function Home() {
 
       {/* Occasions */}
       <Animated.View entering={enterUp(stagger(2))} style={{ gap: 12 }}>
-        <SectionHeader title="Occasions" action="See all" onAction={() => openTemplates()} />
+        <SectionHeader title={t.home.occasions} action={t.common.seeAll} onAction={() => openTemplates()} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
           {tiles.map((o) => (
             <PressableScale
@@ -93,11 +114,11 @@ export default function Home() {
               disabled={o.soon}
               onPress={() => openTemplates(o.id)}
               accessibilityRole="button"
-              accessibilityLabel={o.soon ? `${o.label}, coming soon` : o.label}
+              accessibilityLabel={o.soon ? t.home.comingSoon(o.label) : o.label}
               style={styles.occ}
             >
               <GradientFill colors={o.colors} vertical style={[styles.occIcon, o.soon && { opacity: 0.55 }]}>
-                {o.emoji ? <AppText style={{ fontSize: 22 }}>{o.emoji}</AppText> : <Icon name={o.icon} size={22} />}
+                <Icon name={o.icon} size={22} />
               </GradientFill>
               <AppText variant="caption" style={{ color: o.soon ? colors.faint : colors.text, fontSize: 11 }}>
                 {o.label}
@@ -105,7 +126,7 @@ export default function Home() {
               {o.soon ? (
                 <View style={styles.soon}>
                   <AppText variant="micro" style={{ color: colors.goldInk, fontSize: 8 }}>
-                    SOON
+                    {t.home.soon}
                   </AppText>
                 </View>
               ) : null}
@@ -114,18 +135,24 @@ export default function Home() {
         </ScrollView>
       </Animated.View>
 
-      {/* Trending */}
-      <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12 }}>
-        <SectionHeader title="Trending templates" action="See all" onAction={() => router.push('/(tabs)/explore')} />
-        <FlatList
-          horizontal
-          data={trending}
-          keyExtractor={(t) => t.id}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.hRow}
-          renderItem={({ item }) => <TemplateCard template={item} width={140} height={236} onPress={openTemplate} />}
-        />
-      </Animated.View>
+      {/* Top templates: the admin's Home list, in its order, as a grid (admin → Home screen) */}
+      {isLoading || picks.length > 0 ? (
+        <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12 }} onLayout={autoplay.onSectionLayout}>
+          <SectionHeader title={t.home.topTemplates} action={t.common.seeAll} onAction={() => router.push('/(tabs)/explore')} />
+          {isLoading ? (
+            <TemplateGridSkeleton cardW={cardW} cardH={cardH} />
+          ) : (
+            <TemplateGrid
+              templates={picks}
+              cardW={cardW}
+              cardH={cardH}
+              onPress={openTemplate}
+              activeRow={autoplay.activeRow}
+              onLayout={autoplay.onGridLayout}
+            />
+          )}
+        </Animated.View>
+      ) : null}
     </Screen>
   );
 }
@@ -133,6 +160,21 @@ export default function Home() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: screenPadding },
   dot: { position: 'absolute', top: 9, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.pink },
+  count: {
+    position: 'absolute',
+    top: 4,
+    right: 3,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: colors.pink,
+    borderWidth: 1.5,
+    borderColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: { fontSize: 9, lineHeight: 11, letterSpacing: 0 },
   heroShadow: { borderRadius: radius.xxl, ...shadows.brandGlow, shadowColor: '#B44CF0' },
   hero: { borderRadius: radius.xxl, padding: 20, paddingRight: 12, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   heroShine: { position: 'absolute', width: 200, height: 200, borderRadius: 100, top: -90, right: -40, backgroundColor: 'rgba(255,255,255,0.14)' },

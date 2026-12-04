@@ -59,7 +59,7 @@ def _prepare_one(base: str, k: int, original_url: str, frames: set[tuple[int, in
         return plain, variants
     try:
         img = _load(original_url)
-    except Exception:  # noqa: BLE001 — the upload cannot be read: JSON2Video gets the original and reports it
+    except Exception:  # noqa: BLE001 — the upload cannot be read: Shotstack gets the original and reports it
         log.exception("photo %s could not be opened", k)
         return plain or original_url, variants
     if not plain:

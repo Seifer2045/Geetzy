@@ -174,6 +174,23 @@ def test_daily_cap(fake, monkeypatch):
     assert e.value.status_code == 429
 
 
+def test_unlimited_user_skips_daily_cap(fake, monkeypatch):
+    monkeypatch.setattr(get_settings(), "song_drafts_per_day", 1)
+    fake.tables["profiles"] = [{"id": USER.id, "unlimited_until": "2099-12-31T23:59:59+00:00"}]
+    song_draft.make_draft(USER, _input())
+    song_draft.make_draft(USER, _input(draft="99999999-2222-3333-4444-555555555555"))
+    assert len(fake.made) == 2
+
+
+def test_expired_unlimited_still_capped(fake, monkeypatch):
+    monkeypatch.setattr(get_settings(), "song_drafts_per_day", 1)
+    fake.tables["profiles"] = [{"id": USER.id, "unlimited_until": "2020-01-01T00:00:00+00:00"}]
+    song_draft.make_draft(USER, _input())
+    with pytest.raises(HTTPException) as e:
+        song_draft.make_draft(USER, _input(draft="99999999-2222-3333-4444-555555555555"))
+    assert e.value.status_code == 429
+
+
 def test_failed_provider_frees_the_try(fake, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("Song failed (500)")
@@ -191,8 +208,9 @@ def test_copyright_error_gets_a_friendly_message(fake, monkeypatch):
     assert e.value.status_code == 422 and "singer" in e.value.detail
 
 
-def test_template_without_ai_song_is_refused(fake):
-    fake.tables["templates"][0]["song_mode"] = "upload"
+@pytest.mark.parametrize("mode", ["upload", "fixed", "none"])
+def test_template_without_ai_song_is_refused(fake, mode):
+    fake.tables["templates"][0]["song_mode"] = mode
     with pytest.raises(HTTPException) as e:
         song_draft.make_draft(USER, _input())
     assert e.value.status_code == 422

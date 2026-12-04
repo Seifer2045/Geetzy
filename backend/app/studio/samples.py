@@ -6,6 +6,8 @@ from .imaging import to_bytes
 SAMPLE_NAME = "Priya"
 SAMPLE_SENDER = "Rahul"
 SAMPLE_FUN_FACT = "loves chai and old Hindi songs"
+SAMPLE_BIRTH_DAY, SAMPLE_BIRTH_MONTH = 1, 12  # "1 December" in previews of date templates
+SAMPLE_BIRTH_YEAR = 2021  # {{date_year}} in previews
 
 PALETTES = [
     ((255, 133, 162), (110, 60, 190)),

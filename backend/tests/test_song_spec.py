@@ -1,4 +1,4 @@
-"""Shared template song + spoken name: song spec, voice elements in the movie JSON, and the once-per-template song job."""
+"""Shared template song + spoken name: song spec, text-to-speech clips in the Shotstack JSON, and the once-per-template song job."""
 import copy
 from types import SimpleNamespace
 
@@ -8,22 +8,23 @@ from app import pipeline
 from app.placeholders import strip
 from app.providers import elevenlabs
 from app.services import song_design
-from tests.samples import EXAMPLE
-from app.video import movie_template as mt
+from app.video import shotstack_template as st
 from app.video import song_spec
+from tests.samples import EXAMPLE
 
 GOOD = EXAMPLE
 SPEC = song_spec.default_spec(15)
 
 
 def ctx(**kw):
-    base = dict(kind="preview", photo_urls=["https://p/1", "https://p/2", "https://p/3"], duration_sec=15,
+    # duration 9 = the sample's own length, so clip times are not stretched
+    base = dict(kind="preview", photo_urls=["https://p/1", "https://p/2", "https://p/3"], duration_sec=9,
                 audio_url="https://a/song.mp3", values={"name": "Priya", "sender": "Rahul", "fun_fact": "", "occasion": "Birthday"})
-    return mt.RenderContext(**{**base, **kw})
+    return st.RenderContext(**{**base, **kw})
 
 
 def voices(body):
-    return [e for e in body["elements"] if e["type"] == "voice"]
+    return [c for t in body["timeline"]["tracks"] for c in t["clips"] if c["asset"]["type"] == "text-to-speech"]
 
 
 # ── song spec
@@ -56,63 +57,67 @@ def test_bad_spec_never_blocks_a_gift():
     assert song_spec.name_slots(SPEC) == [{"at": 3.3, "text": "{{name}}", "volume": 1.0}]
 
 
-# ── movie JSON: voice element
+# ── Shotstack JSON: text-to-speech clip
 def _with_voice(**kw):
     m = copy.deepcopy(GOOD)
-    m["elements"].append({"type": "voice", "text": "{{name}}", "at": 3.2, **kw})
+    m["timeline"]["tracks"].insert(0, {"clips": [{"asset": {"type": "text-to-speech", "text": "{{name}}", "voice": "Joanna"},
+                                                  "start": 3.2, "length": "auto", **kw}]})
     return m
 
 
-def test_voice_element_is_valid_and_rendered_with_the_gifts_name():
+def _voice_clip(m):
+    return m["timeline"]["tracks"][0]["clips"][0]
+
+
+def test_voice_clip_is_valid_and_rendered_with_the_gifts_name_and_our_voice():
     m = _with_voice()
-    assert mt.validate(m, photos_min=3, photos_max=5) == []
-    v = voices(mt.render_template(m, ctx(voice="en-IN-X", voice_model="azure")))
-    assert v == [{"type": "voice", "text": "Priya", "voice": "en-IN-X", "model": "azure", "start": 3.2, "volume": 1}]
+    assert st.validate(m, photos_min=3, photos_max=5) == []
+    v = voices(st.render(m, ctx(voice="Kajal")))
+    assert v == [{"asset": {"type": "text-to-speech", "text": "Priya", "voice": "Kajal"}, "start": 3.2, "length": "auto"}]
 
 
 def test_voice_name_is_cleaned_like_every_other_text():
-    v = voices(mt.render_template(_with_voice(), ctx(values={"name": "Pri{ya}\n  K", "sender": "", "fun_fact": "", "occasion": ""})))
-    assert v[0]["text"] == "Priya K"
+    v = voices(st.render(_with_voice(), ctx(values={"name": "Pri{ya}\n  K", "sender": "", "fun_fact": "", "occasion": ""})))
+    assert v[0]["asset"]["text"] == "Priya K"
 
 
 @pytest.mark.parametrize("mutate,needle", [
-    (lambda m: m["scenes"][0]["elements"].append({"type": "voice", "text": "{{name}}", "at": 1}), "top-level"),
-    (lambda m: m["elements"][-1].update(text="{{fun_fact}}"), "cannot be spoken"),
-    (lambda m: m["elements"][-1].update(text="x" * 90), "longer than"),
-    (lambda m: m["elements"][-1].update(at=99), "'at'"),
-    (lambda m: m["elements"][-1].update(src="https://evil"), "unknown field"),
-    (lambda m: m["elements"].extend([copy.deepcopy(m["elements"][-1]) for _ in range(3)]), "At most 3"),
+    (lambda m: _voice_clip(m)["asset"].update(text="{{fun_fact}}"), "cannot be used"),
+    (lambda m: _voice_clip(m)["asset"].update(text="x" * 90), "longer than"),
+    (lambda m: _voice_clip(m).update(start=99), "'start'"),
+    (lambda m: _voice_clip(m).update(src="https://evil"), "unknown field"),
+    (lambda m: m["timeline"]["tracks"][0]["clips"].extend([copy.deepcopy(_voice_clip(m)) for _ in range(3)]), "At most 3"),
 ])
 def test_validator_rejects_bad_voice(mutate, needle):
     m = _with_voice()
     mutate(m)
-    errs = mt.validate(m, photos_min=1, photos_max=5)
+    errs = st.validate(m, photos_min=1, photos_max=5)
     assert errs and any(needle in e for e in errs), errs
 
 
 def test_silent_videos_get_no_voice():
-    assert voices(mt.render_template(_with_voice(), ctx(audio_url=None))) == []
-    assert voices(mt.render_template(GOOD, ctx(audio_url=None, song_slots=song_spec.name_slots(SPEC)))) == []
+    assert voices(st.render(_with_voice(), ctx(audio_url=None))) == []
+    assert voices(st.render(GOOD, ctx(audio_url=None, song_slots=song_spec.name_slots(SPEC)))) == []
 
 
 def test_slots_from_the_song_spec_are_used_when_the_template_has_no_voice():
-    body = mt.render_template(GOOD, ctx(song_slots=song_spec.name_slots(SPEC)))
-    assert [(v["text"], v["start"]) for v in voices(body)] == [("Priya", 3.3)]
+    body = st.render(GOOD, ctx(song_slots=song_spec.name_slots(SPEC)))
+    assert [(v["asset"]["text"], v["start"]) for v in voices(body)] == [("Priya", 3.3)]
 
 
-def test_template_voice_elements_win_over_the_spec_so_the_name_is_not_said_twice():
-    body = mt.render_template(_with_voice(), ctx(song_slots=song_spec.name_slots(SPEC)))
+def test_template_voice_clips_win_over_the_spec_so_the_name_is_not_said_twice():
+    body = st.render(_with_voice(), ctx(song_slots=song_spec.name_slots(SPEC)))
     assert len(voices(body)) == 1 and voices(body)[0]["start"] == 3.2
 
 
 def test_text_can_appear_exactly_when_the_name_is_spoken():
     m = copy.deepcopy(GOOD)
-    m["scenes"][0]["elements"][1].update(start=0.4, duration=1.5)
-    assert mt.validate(m, photos_min=3, photos_max=5) == []
-    text = mt.render_template(m, ctx())["scenes"][0]["elements"][1]
-    assert text["start"] == 0.4 and text["duration"] == 1.5
-    m["scenes"][0]["elements"][1].update(start=-1)
-    assert any("start" in e for e in mt.validate(m, photos_min=3, photos_max=5))
+    m["timeline"]["tracks"][0]["clips"][0].update(start=0.4, length=1.5)
+    assert st.validate(m, photos_min=3, photos_max=5) == []
+    text = st.render(m, ctx())["timeline"]["tracks"][1]["clips"][0]  # track 0 is the watermark
+    assert text["start"] == 0.4 and text["length"] == 1.5
+    m["timeline"]["tracks"][0]["clips"][0].update(start=-1)
+    assert any("start" in e for e in st.validate(m, photos_min=3, photos_max=5))
 
 
 def test_song_spec_is_frozen_on_the_gift():
@@ -214,4 +219,13 @@ def test_song_job_runs_once_when_two_runners_collide(monkeypatch):
 def test_a_very_long_admin_prompt_is_trimmed_but_the_style_and_length_tail_survives():
     p = elevenlabs.build_prompt(direction="word " * 5000, style="genz", seconds=15, instrumental=True, structure="intro 0-3s")
     assert len(p) <= elevenlabs.PROMPT_MAX
-    assert p.endswith("Structure: intro 0-3s.") and "Exactly 15 seconds" in p
+    assert "Structure: intro 0-3s." in p and "Exactly 15 seconds" in p
+    assert p.endswith(elevenlabs.QUALITY_HINT_INSTRUMENTAL)
+
+
+def test_lyrics_are_sung_but_dropped_from_an_instrumental_song():
+    brief = "Bollywood dance-pop, 92 BPM. " + elevenlabs.LYRICS_LEAD + " [Aaja yaaron / Happy birthday {name}]."
+    sung = elevenlabs.build_prompt(direction=brief, style="bollywood", seconds=15)
+    assert "Happy birthday {name}" in sung and sung.endswith(elevenlabs.QUALITY_HINT)
+    bare = elevenlabs.build_prompt(direction=brief, style="bollywood", seconds=15, instrumental=True)
+    assert "Lyrics" not in bare and "Aaja" not in bare and bare.startswith("Bollywood dance-pop, 92 BPM.")

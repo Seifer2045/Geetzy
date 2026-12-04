@@ -12,7 +12,13 @@ class Settings(BaseSettings):
 
     supabase_url: str
     supabase_secret_key: str
-    json2video_api_key: str
+    # Video render: Shotstack Edit API. env "v1" = production (paid key, no watermark; default since 2026-11-29),
+    # "stage" = free sandbox (Shotstack watermark). A key works ONLY on its own env (production key on stage = 403).
+    shotstack_api_key: str
+    shotstack_env: str = "v1"
+    shotstack_base: str = "https://api.shotstack.io/edit"
+    # Unsplash: real stand-in photos in TEMPLATE previews (never in gifts). Empty = drawn silhouettes. Access Key only.
+    unsplash_access_key: str = ""
     internal_secret: str
     webhook_secret: str
     public_base_url: str = ""
@@ -24,22 +30,39 @@ class Settings(BaseSettings):
     # The personal song the user makes on the song screen: ONE per create flow (draft id), plus a daily cap per user.
     song_drafts_per_day: int = 5
 
-    # The voice that SPEAKS the person's name over the shared song (JSON2Video "voice" element). Names are from memory:
-    # verify voice name + model on the first real render. Chosen here, never by a template.
-    name_voice: str = "en-IN-NeerjaNeural"
-    name_voice_model: str = "azure"
+    # Anthropic Claude (admin only, never per gift): "Fix with AI" repairs a pasted video design, and the video analyzer reads
+    # a reference video's pictures and writes a template. Default = the cheapest Claude (Haiku 5.5).
+    anthropic_api_key: str = ""
+    ai_model: str = "claude-haiku-5-5"
+    ai_effort: str = "medium"  # Fix with AI: low | medium | high | xhigh | max (how hard Claude thinks; more = slower + pricier)
+    ai_fix_calls_per_day: int = 30  # all admins together; protects the bill
+    # Video analyzer: empty = ai_model. Effort is higher: reading motion graphics frame by frame needs more thought.
+    ai_design_model: str = ""
+    ai_design_effort: str = "medium"  # was "high": its thinking used up the whole reply and cut the JSON off (2026-12-03)
+    analyses_per_day: int = 0  # design calls per day, all admins together; 0 = no limit (each is a vision call, the most expensive AI call we make)
+
+    # The voice that SPEAKS the person's name over the shared song (Shotstack "text-to-speech" asset; Kajal = Indian English,
+    # accepted by a real stage render 2026-11-27). Chosen here, never by a template.
+    name_voice: str = "Kajal"
     song_jobs_per_day: int = 30  # ElevenLabs shared-song generations from the admin, all admins together
+
+    # Push notifications: Firebase Cloud Messaging HTTP v1. The service account key JSON (Firebase console → Project
+    # settings → Service accounts → Generate new private key), pasted as one line or base64. Empty = no pushes
+    # (the in-app inbox and pop-ups still work). Steps: docs/PUSH_SETUP.md
+    firebase_service_account: str = ""
+    # "Update now" in an update pop-up when the admin gives no link.
+    play_store_url: str = "https://play.google.com/store/apps/details?id=com.geetzy.app"
 
 
     @property
     def base_url(self) -> str:
-        """Public URL of this API (used for the JSON2Video webhook)."""
+        """Public URL of this API (used for the Shotstack callback)."""
         if self.public_base_url:
             return self.public_base_url.rstrip("/")
         vercel_host = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL") or os.environ.get("VERCEL_URL")
         if vercel_host:
             return f"https://{vercel_host}"
-        raise RuntimeError("Set PUBLIC_BASE_URL so JSON2Video can call the webhook.")
+        raise RuntimeError("Set PUBLIC_BASE_URL so Shotstack can call the callback.")
 
 
 @lru_cache

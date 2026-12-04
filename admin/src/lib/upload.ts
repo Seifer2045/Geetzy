@@ -5,7 +5,7 @@ import { createUploadUrl } from '@/app/(dash)/templates/actions';
 import { TEMPLATE_BUCKET } from '@/lib/storage';
 
 /** Uploads straight from the browser to Supabase Storage (big audio files must not pass through a server action). */
-export async function uploadTemplateFile(kind: 'art' | 'song', file: File): Promise<{ path: string } | { error: string }> {
+export async function uploadTemplateFile(kind: 'art' | 'song' | 'notif', file: File): Promise<{ path: string } | { error: string }> {
   const ext = (file.name.split('.').pop() ?? '').toLowerCase();
   const signed = await createUploadUrl(kind, ext, file.type, file.size);
   if ('error' in signed) return signed;

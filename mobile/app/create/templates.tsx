@@ -3,28 +3,24 @@ import { ActivityIndicator, ScrollView, StyleSheet, TextInput, useWindowDimensio
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated from 'react-native-reanimated';
 import { useTemplates } from '@/api/hooks';
-import type { Template, TemplateStyle } from '@/api/types';
+import type { Template } from '@/api/types';
 import { AppText, Chip, Icon, Screen, TemplateCard, TopBar } from '@/components';
 import { useCategoryTiles } from '@/hooks/useCategoryTiles';
+import { useT } from '@/i18n';
+import { useFontFamily } from '@/i18n/font';
 import { useCreateFlow } from '@/store/createFlow';
 import { colors, enterUp, fonts, screenPadding } from '@/theme';
 
-const STYLE_FILTERS: { id: TemplateStyle | 'all'; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'bollywood', label: 'Bollywood' },
-  { id: 'retro', label: 'Retro' },
-  { id: 'genz', label: 'Gen Z' },
-];
-
 export default function Templates() {
   const params = useLocalSearchParams<{ occasion?: string }>();
+  const tr = useT();
+  const inputFont = useFontFamily(fonts.regular);
   const tiles = useCategoryTiles();
   const [occasion, setOccasion] = useState<string | undefined>(params.occasion);
-  const [style, setStyle] = useState<TemplateStyle | 'all'>('all');
   const [q, setQ] = useState('');
   const { width } = useWindowDimensions();
   const cardW = (width - screenPadding * 2 - 12) / 2;
-  const { data = [], isLoading } = useTemplates({ category: occasion, style: style === 'all' ? undefined : style, q: q || undefined });
+  const { data = [], isLoading } = useTemplates({ category: occasion, q: q || undefined });
 
   const open = (t: Template) => {
     useCreateFlow.getState().set({ occasion: t.occasion });
@@ -33,7 +29,7 @@ export default function Templates() {
 
   return (
     <Screen glow="violet" contentStyle={{ gap: 14 }}>
-      <TopBar title={occasion ? `${tiles.find((x) => x.id === occasion)?.label ?? occasion} templates` : 'All templates'} step={1} />
+      <TopBar title={occasion ? tr.create.categoryTemplates(tiles.find((x) => x.id === occasion)?.label ?? occasion) : tr.create.allTemplates} step={1} />
 
       <View style={styles.pad}>
         <View style={styles.search}>
@@ -41,41 +37,35 @@ export default function Templates() {
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder="Search templates"
+            placeholder={tr.create.searchTemplates}
             placeholderTextColor={colors.faint}
             selectionColor={colors.pink}
-            style={styles.searchInput}
-            accessibilityLabel="Search templates"
+            style={[styles.searchInput, { fontFamily: inputFont }]}
+            accessibilityLabel={tr.create.searchTemplates}
           />
         </View>
       </View>
 
       {!params.occasion ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-          <Chip label="Any occasion" selected={!occasion} onPress={() => setOccasion(undefined)} />
+          <Chip label={tr.create.anyOccasion} selected={!occasion} onPress={() => setOccasion(undefined)} />
           {tiles.filter((o) => !o.soon).map((o) => (
             <Chip key={o.id} label={o.label} icon={o.icon} selected={occasion === o.id} onPress={() => setOccasion(o.id)} />
           ))}
         </ScrollView>
       ) : null}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-        {STYLE_FILTERS.map((s) => (
-          <Chip key={s.id} label={s.label} selected={style === s.id} onPress={() => setStyle(s.id)} />
-        ))}
-      </ScrollView>
-
       {isLoading ? (
         <ActivityIndicator color={colors.pink} style={{ marginTop: 40 }} />
       ) : data.length === 0 ? (
         <AppText variant="bodySm" color="muted" align="center" style={{ marginTop: 32 }}>
-          No templates match. Try another style.
+          {tr.create.noMatch}
         </AppText>
       ) : (
         <View style={styles.grid}>
           {data.map((t, i) => (
             <Animated.View key={t.id} entering={enterUp(i * 60)}>
-              <TemplateCard template={t} width={cardW} height={cardW * 1.62} onPress={open} />
+              <TemplateCard template={t} width={cardW} onPress={open} />
             </Animated.View>
           ))}
         </View>

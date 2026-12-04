@@ -3,22 +3,24 @@ import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, layout, radius, shadows } from '@/theme';
+import { useT, type Messages } from '@/i18n';
+import { colors, fonts, layout, radius, shadows } from '@/theme';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
 import { GradientFill } from './primitives';
 import { PressableScale } from './PressableScale';
 
-const TABS: Record<string, { label: string; icon: IconName }> = {
-  index: { label: 'Home', icon: 'home' },
-  explore: { label: 'Explore', icon: 'explore' },
-  library: { label: 'Library', icon: 'library' },
-  profile: { label: 'Profile', icon: 'user' },
+const TABS: Record<string, { key: keyof Messages['components']['tabs']; icon: IconName }> = {
+  index: { key: 'home', icon: 'home' },
+  explore: { key: 'explore', icon: 'explore' },
+  library: { key: 'library', icon: 'library' },
+  profile: { key: 'profile', icon: 'user' },
 };
 
 /** Floating glass tab bar with a center Create button: Home · Explore · ＋ · Library · Profile */
 export const TabBar = ({ state, emitter, navigateToTab }: BottomTabBarProps) => {
   const insets = useSafeAreaInsets();
+  const t = useT();
   const routes = state.routes.filter((r) => TABS[r.name]);
 
   const renderTab = (routeName: string) => {
@@ -26,6 +28,7 @@ export const TabBar = ({ state, emitter, navigateToTab }: BottomTabBarProps) => 
     const route = state.routes[index];
     const meta = TABS[routeName];
     if (!route || !meta) return null;
+    const label = t.components.tabs[meta.key];
     const focused = state.index === index;
     const color = focused ? colors.text : colors.faint;
     return (
@@ -34,7 +37,7 @@ export const TabBar = ({ state, emitter, navigateToTab }: BottomTabBarProps) => 
         haptic="selection"
         accessibilityRole="tab"
         accessibilityState={{ selected: focused }}
-        accessibilityLabel={meta.label}
+        accessibilityLabel={label}
         style={styles.tab}
         onPress={() => {
           const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
@@ -42,8 +45,8 @@ export const TabBar = ({ state, emitter, navigateToTab }: BottomTabBarProps) => 
         }}
       >
         <Icon name={meta.icon} size={22} color={color} />
-        <AppText variant="micro" style={{ color, fontFamily: focused ? 'Inter_600SemiBold' : 'Inter_500Medium', letterSpacing: 0 }}>
-          {meta.label}
+        <AppText variant="micro" style={{ color, fontFamily: focused ? fonts.semibold : fonts.medium, letterSpacing: 0 }}>
+          {label}
         </AppText>
       </PressableScale>
     );
@@ -62,7 +65,7 @@ export const TabBar = ({ state, emitter, navigateToTab }: BottomTabBarProps) => 
         <PressableScale
           haptic="medium"
           accessibilityRole="button"
-          accessibilityLabel="Create a new gift"
+          accessibilityLabel={t.components.createGift}
           onPress={() => router.push('/create/templates')}
           style={shadows.brandGlow}
         >

@@ -40,7 +40,40 @@
       "expo-status-bar",
       "expo-image",
       "@react-native-google-signin/google-signin",
-      "expo-video"
+      "expo-video",
+      [
+        "react-native-share",
+        {
+          "android": [
+            "com.instagram.android",
+            "com.whatsapp",
+            "com.whatsapp.w4b"
+          ],
+          "ios": [
+            "instagram",
+            "instagram-stories",
+            "whatsapp"
+          ]
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Geetzy to save your song videos to your gallery.",
+          "savePhotosPermission": "Allow Geetzy to save your song videos to your gallery.",
+          "granularPermissions": [
+            "video"
+          ]
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#FF4D8D",
+          "defaultChannel": "geetzy"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -10,7 +10,7 @@ from app.studio import art
 from app.studio.compose import compose_image
 from app.studio.layouts import CANVAS, Slot, parse_layout
 from app.studio.samples import sample_photo, sample_photos
-from app.video.json2video import MovieInput, build_movie
+from app.video.shotstack import MovieInput, build_movie
 
 SLOT = Slot(x=0.1, y=0.2, w=0.8, h=0.4, radius=0.05)
 
@@ -100,28 +100,33 @@ def _movie(**kw):
         kind="preview", occasion="birthday", style="bollywood", recipient_name="Priya", sender_name="Rahul",
         photo_urls=[f"https://x/p{i}.jpg" for i in range(3)], audio_url="https://x/song.mp3",
     )
-    return build_movie(MovieInput(**{**base, **kw}), webhook_url="https://api/x", client_data={})
+    return build_movie(MovieInput(**{**base, **kw}))
+
+
+def _clips(m, kind=None):
+    return [c for t in m["timeline"]["tracks"] for c in t["clips"] if kind is None or c["asset"]["type"] == kind]
 
 
 def test_slot_mode_places_photos_in_the_slot_under_the_art_overlay():
     m = _movie(art_url="https://x/art.png", slot=SLOT, lyric_lines=["a", "b"])
-    left, top, w, h = SLOT.px((540, 960))
-    for scene in m["scenes"]:
-        photo = scene["elements"][0]
-        assert (photo["x"], photo["y"], photo["width"], photo["height"]) == (left, top, w, h)
-        assert photo["position"] == "custom" and photo["z-index"] == 1
-        assert all(e["z-index"] == 20 for e in scene["elements"] if e["type"] == "text")
-    overlay = next(e for e in m["elements"] if e["type"] == "image")
-    assert overlay["src"] == "https://x/art.png" and overlay["z-index"] > 1 and overlay["duration"] == -2
-    assert (m["width"], m["height"]) == (540, 960)
+    left, top, w, h = SLOT.px((1080, 1920))
+    tracks = m["timeline"]["tracks"]
+    photo_i = next(i for i, t in enumerate(tracks) if t["clips"][0]["asset"].get("src", "").startswith("https://x/p"))
+    for photo in tracks[photo_i]["clips"]:
+        assert (photo["width"], photo["height"]) == (w, h) and "effect" not in photo  # boxed: no zoom
+        assert photo["offset"] == {"x": round((left + w / 2 - 540) / 1080, 4), "y": round(-(top + h / 2 - 960) / 1920, 4)}
+    text_i = next(i for i, t in enumerate(tracks) if t["clips"][0]["asset"]["type"] == "text")
+    art_i = next(i for i, t in enumerate(tracks) if t["clips"][0]["asset"].get("src") == "https://x/art.png")
+    assert text_i < art_i < photo_i  # first track = on top: texts over the art over the photos
+    assert m["output"]["size"] == {"width": 1080, "height": 1920}
 
 
-def test_without_art_the_old_full_bleed_slideshow_is_unchanged():
+def test_without_art_the_full_bleed_slideshow_is_unchanged():
     m = _movie()
-    assert m["scenes"][0]["elements"][0]["position"] == "center-center"
-    assert not any(e["type"] == "image" for e in m["elements"])
+    photo = _clips(m, "image")[0]
+    assert "width" not in photo and photo["fit"] == "cover"
+    assert all(c["asset"]["src"].startswith("https://x/p") for c in _clips(m, "image"))
 
 
 def test_template_preview_has_no_watermark():
-    m = _movie(watermark=False)
-    assert not any(e["type"] == "text" for e in m["elements"])
+    assert not _clips(_movie(watermark=False), "html") and _clips(_movie(), "html")

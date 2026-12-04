@@ -11,7 +11,7 @@ gets a 15-second song video (AI song or their own trimmed song), pays per video,
 ## 1. Requirements
 
 **Functional**
-- Browse templates by occasion (Birthday, Anniversary, Apology, Festivals) and style (Bollywood, Retro, Gen Z)
+- Browse templates by occasion (Birthday, Anniversary, Couple, Festivals) and style (Bollywood, Retro, Gen Z)
 - Template preview with name, ID and **dynamic price** from the API
 - Upload 3–5 photos, enter recipient name / sender / fun fact
 - Song: AI song (mood, singer, 3 versions, editable lyrics) **or** upload own song + trim to 15 s
@@ -126,8 +126,71 @@ illustrations with react-native-svg, celebration/ambient loops with Lottie.
 (₹29 / ₹49 / ₹99). Each template points to a tier, so prices stay dynamic without
 creating a Play product per template. Server verifies the purchase token.
 
-### ADR-014: Grok (xAI) removed; templates are JSON2Video JSON (2026-11-24)
-**Decision:** no xAI key, no Grok design, no AI background picture or clip (ADR-009, -010 and -013 are superseded). JSON2Video has no "design from a prompt", so the admin brings the design: a **starter template** from code (`video/presets.py`, five full designs) or **JSON pasted from the JSON2Video Editor**. It is stored in `templates.movie_json` and rendered for every gift by `video/native_template.py` (validate on save, render with placeholders, drop and stretch scenes, add song / name voice / watermark, force size, webhook and client data). The older compact format still renders. The admin preview plays the template with the ElevenLabs song (AI sample from the template's audio prompt, cached, or the admin's own song).
+### ADR-018: Notifications, pop-ups and vouchers (2026-12-03)
+**Decision:** push goes through **FCM HTTP v1 directly** (`providers/fcm.py`: service-account JWT → OAuth token, httpx, max 20 at once; no firebase-admin, no Expo push service). Everything else (inbox, pop-ups, rewards) comes from our API, so it works without Firebase.
+**Data** (migration `20261218000000_notifications.sql`, RLS on, backend/admin only):
+- `devices`: one row per FCM token, with the app version as `version_num`; `disabled_at` is set when FCM says the token is dead.
+- `campaigns`: one row per admin message.
+- `notifications`: the per-user inbox. `dedupe_key` is unique, so a retried pipeline step never pushes twice.
+- `popup_states`: seen / closed / scratched, per campaign and user.
+- `user_rewards`: discount vouchers. A free-HD prize goes to `profiles.free_credits` instead.
+
+**Flows:**
+- **Video ready / failed:** `pipeline._set_status` → `notify.gift_event` (best effort: an error never breaks the pipeline).
+- **Admin push:**
+  1. The admin inserts the campaign. The trigger `campaigns_dispatch` calls `/internal/campaigns/{id}/send` when it is due; the every-minute sweep calls `notify.send_due()` for scheduled sends and unfinished ones.
+  2. `send_campaign` fans out the inbox once (`campaign_fanout`), then pushes page by page (`campaign_audience`, cursor = last device id) inside a time budget.
+  3. A lease (`lease_until`) keeps it to one sender at a time.
+- **Pop-ups are pulled, not fanned out:** `GET /popups?appVersion=` checks the audience and version and skips closed ones. A force update comes first.
+- **Scratch:** `claim_scratch` is atomic and idempotent: the server rolls `win_chance` once and stores the result.
+- **Vouchers at payment:**
+  - `pricing.offer_price` = the highest tier at or below the discounted price; if there is none, the cheapest tier when it is below the price; 0 when free. `GET /gifts/{id}` returns it as `gift.offer`.
+  - `/payments/verify` order: free template → credit/unlimited → voucher (`use_discount`, provider `voucher` when 0) → payment at the offer price.
+
+**App:**
+- `src/notifications/push.ts` (lazy `expo-notifications`, channel `geetzy`, tap → `data.route`);
+- `PushPrompt` pre-prompt, `PopupHost` (scratch / update / info), `app/notifications.tsx`.
+
+**Setup:** `docs/PUSH_SETUP.md`.
+
+### ADR-017: Unsplash stand-in photos in template previews (2026-11-27)
+**Problem:** previews (shown to users in Explore) had drawn silhouettes in every photo slot and looked empty.
+**Decision:** `providers/unsplash.py` (search with `Client-ID`, `content_filter=high`, portrait) + `studio/sample_photos.py` (`query_for`: admin's `sample_query` or occasion + style words; `ensure_photos`: one search, saved in `templates.sample_photos` with credits, reused later, `download_location` pinged once per photo used). Video previews hotlink `urls.raw` with imgix `w/h/fit=crop&crop=faces`: one URL for full screen and one per frame of the design (`photo_variants`), so boxed photos get an exact, face-centred crop without our own cutting. Photo-template previews download slot-sized versions into the Pillow composite. Any Unsplash problem -> the drawn silhouettes; a preview never fails because of Unsplash. Gifts never use these photos.
+**Rules (Unsplash API guidelines):** hotlink, track downloads, credit photographers (admin, under the preview, with utm links). Only the Access Key is used. **Limits:** demo app = 50 requests/hour; apply for production access before launch.
+
+### ADR-016: Shotstack replaces JSON2Video; templates are Shotstack Edit JSON (2026-11-27)
+**Status:** Accepted. Supersedes the JSON2Video parts of ADR-007, -014 and -015 (and the compact format of the Grok era).
+**Decision:** every video (gift preview, HD after payment, admin template preview) is rendered by the **Shotstack Edit API**.
+`video/shotstack.py`: `create_render` (`POST {SHOTSTACK_BASE}/{SHOTSTACK_ENV}/render`), `get_render` (`GET …/render/{id}`, used by the
+sweep), the built-in fallback design. Shotstack calls `POST /webhooks/shotstack?secret=…&job=…[&type=template]` with
+`{status: done|failed, url, error}`; in-between statuses are ignored. `SHOTSTACK_ENV=stage` (free sandbox, Shotstack watermark) now;
+`v1` + a production key before launch. Key `SHOTSTACK_API_KEY` on the backend only; the admin's key test tries stage and v1.
+**Templates:** `templates.movie_json` = Shotstack Edit JSON (`{"timeline": {"background", "fonts", "tracks": [{"clips": [...]}]}}`) with our
+placeholders, validated and rendered by `video/shotstack_template.py`. Shotstack has no scenes, so: fewer photos than the design shows =
+photos reused in turn; the timeline is stretched to `duration_sec`; the song is an audio clip (`trim` = own-song start, fades);
+spoken name = `text-to-speech` clips at the song spec's slots (voice `NAME_VOICE`, default `Kajal`); gift previews get an html watermark
+on the top track; output is always 1080×1920. Starters (`video/presets.py`) are written as scenes with z-ordered layers and compiled to
+tracks. The analyzer (`reverse/design.py`) and "Fix with AI" (`services/json_fix.py`) speak the same format.
+**Rules found with real stage renders (2026-11-27):** sizes are OUTPUT pixels (render at 1080×1920 or text overflows); first track = on
+top; clips may overlap on one track; a boxed photo (`fit: cover` + width/height) works, but any zoom effect grows the whole box, so
+boxed photos never zoom; html draws text but not CSS gradients/boxes, so decorations are `shape` clips (rectangle/circle, fill opacity,
+stroke; a thick stroke in the scene colour masks a photo into a circle; `transform.rotate` works); slide effects drop a clip's own
+position; Google Fonts load from `timeline.fonts` (TTF on github.com/google/fonts) and `font.weight` picks the weight.
+**Migration:** gifts in flight with a frozen JSON2Video design use the live template's design (`pipeline.with_frozen_design`);
+`scripts/convert_templates_to_shotstack.py` converted the saved native templates (html decorations dropped and listed) and set the
+two compact-format ones to draft; the Birthday pack is re-made by `scripts/seed_birthday_pack.py`. Migration `20261207000000_shotstack.sql`.
+**Open:** Shotstack pricing/credits per render and the production watermark-free output (paid plan); TTS voice list beyond `Kajal`.
+
+### ADR-015: The background picture is drawn inside each scene; starters move (2026-11-25)
+*(JSON2Video era; superseded by ADR-016.)*
+**Problem:** a template preview was one flat pink→purple gradient for all 15 s: no photos, no text. The pasted JSON had `{{background}}` as a full-screen image in the movie-level `elements`, and with no upload it was filled with the studio's auto gradient. JSON2Video draws movie-level elements over every scene (z-index does not cross levels), so it covered the whole design. The renderer also auto-added that background at movie level.
+**Decision:** `native_template.render` and `movie_template.render_template` draw `{{background}}` (written anywhere, or auto-added) as the first element of every scene at z -99. For native templates, `render_body.movie_body` fills `{{background}}` only when the admin uploaded a picture (`art_upload_path`). Otherwise the JSON's own scene colours and html glows are the background. The starters (`video/presets.py`) no longer have a movie-level picture. They now use animated text styles (003 word by word, 005 jumping, 006 revealing; not 004 letter by letter, which left names faint in a real render), photo zoom in and out in turn, seeded html sparkles, light rays and per-mood transitions. Regression test: `tests/fixtures/pasted_royal_birthday.json`.
+**Rule:** never put a full-screen visual in movie-level `elements`. Only audio, voice, the watermark and small overlays go there.
+
+### ADR-014: Templates are JSON2Video JSON; Grok only repairs them (2026-11-24, amended 2026-11-25)
+*(Superseded by ADR-016: templates are now Shotstack JSON; the Grok-repairs-only rule stays.)*
+**Amendment:** Grok (xAI) is back as a repairer only: admin button "Fix with AI" (`services/json_fix.py`): no call when the JSON is valid, max 2 tries with the validator's errors, result re-validated, shown to the admin before Save, daily cap. It converts a raw Editor export into our placeholders and fixes canvas / durations / transition names. The shared-song generator, animated clip and expert settings left the admin UI.
+**Decision:** no Grok design, no AI background picture or clip (ADR-009, -010 and -013 are superseded). JSON2Video has no "design from a prompt", so the admin brings the design: a **starter template** from code (`video/presets.py`, five full designs) or **JSON pasted from the JSON2Video Editor**. It is stored in `templates.movie_json` and rendered for every gift by `video/native_template.py` (validate on save, render with placeholders, drop and stretch scenes, add song / name voice / watermark, force size, webhook and client data). The older compact format still renders. The admin preview plays the template with the ElevenLabs song (AI sample from the template's audio prompt, cached, or the admin's own song).
 **Rules found with real renders (JSON2Video):** an `html` layer collapses to nothing unless its div has pixel sizes; an `image` with `resize: "cover"` ignores `width`/`height` (the photo spills out of its box), so boxed photos carry no `resize`; credits are per second at any resolution, so preview and HD both use 1080 x 1920 and only HD is high quality and watermark-free.
 **Photos:** user photos still replace the placeholders, each cut to its frame with the face placed well (ADR-012). Frames come from the element's `width` x `height`.
 **Cost:** nothing per template any more (no Grok). JSON2Video seconds per preview and per HD video; ElevenLabs once per song.
@@ -167,8 +230,8 @@ creating a Play product per template. Server verifies the purchase token.
 
 ### ADR-008: ElevenLabs songs, no Gemini (2026-11-23)
 **Decision:** Gemini (lyrics, Lyria, AI art) and Loudly are removed. AI songs = **ElevenLabs Music**, one call per gift after "Use this song", exactly the video length (15 s), 64 kbps MP3. The admin's *audio prompt* (placeholders `{name} {sender} {fun_fact} {occasion}`) is sent as is; there is no lyrics step. Template art = admin upload, or a free gradient in the template colours (Pillow, no AI).
-**Cost rules:** `song_cache` (same prompt = same MP3, never paid twice) · `render_jobs.input_hash` (identical JSON2Video request is not sent twice) · preview 540×960 medium, HD 1080×1920 only after payment · a template can have its own cropped song (`song_mode='fixed'`, free) · template preview uses that song instead of paying ElevenLabs.
-**Layers:** `app/api/*` (routers) → `app/services/*` + `pipeline.py` (steps) → `app/providers/elevenlabs.py`, `app/video/json2video.py` · `app/studio/*` (admin template jobs).
+**Cost rules:** `song_cache` (same prompt = same MP3, never paid twice) · `render_jobs.input_hash` (identical render request is not sent twice) · preview and HD both 1080×1920 (Shotstack sizes are output pixels), HD only after payment · a template can have its own cropped song (`song_mode='fixed'`, free) · template preview uses that song instead of paying ElevenLabs.
+**Layers:** `app/api/*` (routers) → `app/services/*` + `pipeline.py` (steps) → `app/providers/elevenlabs.py`, `app/video/shotstack.py` · `app/studio/*` (admin template jobs).
 **Price:** `templates.custom_price_inr` (optional) is what the app shows and `create_gift` charges; Google Play bills the nearest `price_tiers` tier.
 
 ### ADR-007: Hosted APIs on Vercel + Supabase (replaces Droplet + Redis + FFmpeg + ACE-Step)
@@ -179,10 +242,10 @@ creating a Play product per template. Server verifies the purchase token.
 - **API:** Python FastAPI on Vercel (`backend/`).
 - **Data and files:** Supabase Postgres + Storage, schema in `supabase/migrations/`.
 - **Song:** ElevenLabs Music (see ADR-008; was Gemini lyrics + Lyria, removed 2026-11-23).
-- **Video:** JSON2Video (movie JSON built in code from `templates.render_config`).
+- **Video:** Shotstack Edit API (was JSON2Video until 2026-11-27, see ADR-016).
 
 **Consequences:**
-- Vercel Python has no reliable "work after response", so Supabase drives every step: an insert trigger with `pg_net`, `pg_cron` every minute, plus the JSON2Video webhook. Steps are idempotent; the sweep retries (max 3) and polls renders.
+- Vercel Python has no reliable "work after response", so Supabase drives every step: an insert trigger with `pg_net`, `pg_cron` every minute, plus the Shotstack callback. Steps are idempotent; the sweep retries (max 3) and polls renders.
 - The app uploads photos/songs straight to Storage (RLS: own `{userId}/` folder only). All other data goes through the API, which checks the Supabase JWT (JWKS).
 - HD is rendered only after payment, to save credits.
 - Vendor lock-in and per-use cost instead of fixed server cost. Both are fine at launch volume.
@@ -194,11 +257,11 @@ creating a Play product per template. Server verifies the purchase token.
 - **Vercel:** free / Pro plan, functions up to 300 s.
 - **Supabase:** free / Pro plan (DB + Storage + Auth).
 - **Song:** Lyria 3 clip ≈ $0.04 per gift (paid tier only).
-- **Video:** JSON2Video bills 1 credit per second of output, so 15 credits for the preview + 15 for HD after payment. Render takes ≈ 20–30 s.
+- **Video:** Shotstack: free on the stage sandbox (watermarked); production renders use paid credits (check the current Shotstack pricing). One render for the preview + one for HD after payment. A 15 s render took ≈ 30 s on stage.
 - **Storage:** delete source photos after 30 days (privacy + cost). TODO: a cleanup job.
 
 ## 5. What to revisit
 - Google Play Billing purchase-token verification (`/payments/verify` is fake today)
-- Paid JSON2Video plan before launch (free plan = watermark + evaluation only)
+- Paid Shotstack plan + `SHOTSTACK_ENV=v1` with the production key before launch (stage = watermark, testing only)
 - Content moderation of uploaded photos/songs; report + takedown flow (`reports` table exists)
-- If JSON2Video/Lyria cost or limits hurt: own FFmpeg worker / own music model behind the same pipeline steps
+- If Shotstack/ElevenLabs cost or limits hurt: own FFmpeg worker / own music model behind the same pipeline steps

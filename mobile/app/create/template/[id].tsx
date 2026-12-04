@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
@@ -7,35 +7,20 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { useTemplate } from '@/api/hooks';
-import {
-  AppText,
-  Badge,
-  Button,
-  Icon,
-  IconButton,
-  type IconName,
-  IconSwap,
-  PlayGlyph,
-  PressableScale,
-  StickyFooter,
-  STICKY_FOOTER_SPACE,
-} from '@/components';
+import { AppText, Badge, Button, Icon, IconButton, type IconName, IconSwap, PlayGlyph, PressableScale } from '@/components';
+import { useT } from '@/i18n';
 import { useCreateFlow } from '@/store/createFlow';
 import { colors, enterUp, radius, screenPadding, stagger } from '@/theme';
-import { discountPercent, formatCount, formatPrice } from '@/utils/format';
 
-const HERO_H = 400;
-
-const SAMPLE_CAPTION = {
-  birthday: 'Happy Birthday\nPriya!',
-  anniversary: 'Happy Anniversary\nNeha!',
-  apology: 'Sorry na,\nAman!',
-  festival: 'Happy Diwali\nMaa!',
-} as const;
+/** Room under the scroll content for the Continue footer (button 56 + fade + padding). */
+const FOOTER_SPACE = 112;
 
 export default function TemplatePreview() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const tr = useT();
+  const c = tr.create;
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { data: t, isLoading } = useTemplate(id);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -48,12 +33,15 @@ export default function TemplatePreview() {
     );
   }
 
-  const off = discountPercent(t.price, t.originalPrice);
+  // The preview is a 9:16 video: show it whole as a card, not cropped into a wide hero.
+  const cardW = Math.min(Math.round(width * 0.64), 300);
+  const cardH = Math.round((cardW * 16) / 9);
+
   const facts: { icon: IconName; value: string; label: string }[] = [
-    { icon: 'clock', value: `${t.durationSec} sec`, label: 'Length' },
-    { icon: 'image', value: `${t.photosMin}–${t.photosMax}`, label: 'Photos' },
-    { icon: 'music', value: t.songMode === 'upload' ? 'Your song' : t.songMode === 'none' ? 'Built-in' : t.songMode === 'ai' ? 'AI song' : 'AI or yours', label: 'Music' },
-    { icon: 'film', value: '1080p', label: 'Quality' },
+    { icon: 'clock', value: c.seconds(t.durationSec), label: c.length },
+    { icon: 'image', value: `${t.photosMin}–${t.photosMax}`, label: c.photos },
+    { icon: 'music', value: t.songMode === 'upload' ? c.yourSong : t.songMode === 'none' ? c.noMusic : t.songMode === 'fixed' ? c.templateSong : c.aiSong, label: c.music },
+    { icon: 'film', value: '1080p', label: c.quality },
   ];
 
   const copyId = async () => {
@@ -73,72 +61,78 @@ export default function TemplatePreview() {
 
   return (
     <View style={styles.root}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: STICKY_FOOTER_SPACE + insets.bottom }}>
-        {/* Hero: template art; play opens the real preview video full screen (create/watch) */}
-        <View style={{ height: HERO_H + insets.top }}>
-          <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-          {/* Template art (videos) or the finished sample picture (photo templates), 9:16 */}
-          {t.thumbUrl ? <Image source={{ uri: t.thumbUrl }} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
-          <View style={styles.heroShine} />
-          <LinearGradient
-            colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)', 'rgba(10,10,15,0)', colors.bg]}
-            locations={[0, 0.25, 0.7, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={[styles.heroTop, { top: insets.top + 12 }]}>
-            <IconButton icon="back" label="Go back" size={40} tone="dark" onPress={() => router.back()} />
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <IconButton label={saved ? 'Remove from saved' : 'Save template'} size={40} tone="dark" onPress={() => setSaved((s) => !s)}>
-                <IconSwap active={saved} on={<Icon name="heart" size={20} color={colors.pink} strokeWidth={2.4} />} off={<Icon name="heart" size={20} />} />
-              </IconButton>
-              <IconButton icon="share" label="Share template" size={40} tone="dark" onPress={() => void Share.share({ message: `Check out the “${t.name}” song video template (${t.id})` })} />
-            </View>
-          </View>
-          <AppText variant="display" align="center" style={[styles.caption, { top: insets.top + 92 }]}>
-            {SAMPLE_CAPTION[t.occasion]}
-          </AppText>
-          <PressableScale onPress={openPreview} style={[styles.play, { top: insets.top + 190 }]} accessibilityRole="button" accessibilityLabel="Watch preview full screen">
-            <PlayGlyph size={22} />
-          </PressableScale>
-          <View style={styles.heroBottom}>
-            <PressableScale onPress={openPreview} style={styles.soundPill} accessibilityRole="button" accessibilityLabel="Watch preview with sound">
-              <Icon name="volume" size={14} />
-              <AppText variant="caption" style={{ fontSize: 11 }}>
-                Tap to watch with sound
-              </AppText>
-            </PressableScale>
-            <View style={styles.durPill}>
-              <AppText variant="micro">{`0:${String(t.durationSec).padStart(2, '0')}`}</AppText>
-            </View>
+      {/* Soft wash in the template's colour behind the card */}
+      <LinearGradient colors={[t.colors[0], colors.bg]} locations={[0, 1]} style={[styles.glow, { height: insets.top + cardH + 120 }]} pointerEvents="none" />
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: FOOTER_SPACE + Math.max(insets.bottom, 12) }}
+      >
+        <View style={styles.topBar}>
+          <IconButton icon="back" label={tr.common.goBack} size={40} tone="dark" onPress={() => router.back()} />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <IconButton label={saved ? c.removeSaved : c.saveTemplate} size={40} tone="dark" onPress={() => setSaved((s) => !s)}>
+              <IconSwap active={saved} on={<Icon name="heart" size={20} color={colors.pink} strokeWidth={2.4} />} off={<Icon name="heart" size={20} />} />
+            </IconButton>
+            <IconButton icon="share" label={c.shareTemplate} size={40} tone="dark" onPress={() => void Share.share({ message: c.shareMessage(t.name, t.id) })} />
           </View>
         </View>
 
+        {/* 9:16 preview card: tap opens the real preview video full screen (create/watch) */}
+        <Animated.View entering={enterUp(stagger(0))} style={styles.cardWrap}>
+          <PressableScale
+            onPress={openPreview}
+            style={[styles.card, { width: cardW, height: cardH }]}
+            accessibilityRole="button"
+            accessibilityLabel={c.watchPreview}
+          >
+            <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+            {t.thumbUrl ? <Image source={{ uri: t.thumbUrl }} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
+            <LinearGradient
+              colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']}
+              locations={[0, 0.22, 0.72, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            {t.tags[0] ? (
+              <View style={styles.cardTag}>
+                <Badge label={t.tags[0].toUpperCase()} tone="brand" />
+              </View>
+            ) : null}
+            {/* No made-up greeting on top: the card only shows the template's own poster (its real text and look). */}
+            <View style={styles.play}>
+              <PlayGlyph size={22} />
+            </View>
+            <View style={styles.cardBottom}>
+              <View style={styles.pill}>
+                <Icon name="volume" size={14} />
+                <AppText variant="caption" style={{ fontSize: 11 }}>
+                  {c.tapForSound}
+                </AppText>
+              </View>
+              <View style={styles.pill}>
+                <AppText variant="micro">{`0:${String(t.durationSec).padStart(2, '0')}`}</AppText>
+              </View>
+            </View>
+          </PressableScale>
+        </Animated.View>
+
         {/* Info */}
         <View style={styles.info}>
-          <Animated.View entering={enterUp(stagger(0))} style={styles.tags}>
-            {t.tags.map((tag, i) => (
-              <Badge key={tag} label={tag.toUpperCase()} tone={i === 0 ? 'brand' : 'dark'} />
-            ))}
-          </Animated.View>
-          <Animated.View entering={enterUp(stagger(1))} style={styles.nameRow}>
-            <AppText variant="h1" style={{ flex: 1 }}>
+          <Animated.View entering={enterUp(stagger(1))} style={{ alignItems: 'center', gap: 10 }}>
+            <AppText variant="h1" align="center" style={{ fontSize: 26, lineHeight: 32 }}>
               {t.name}
             </AppText>
-            <View style={styles.made}>
-              <Icon name="star" size={14} color={colors.gold} />
-              <AppText variant="caption" color="muted">{`${formatCount(t.madeCount)} made`}</AppText>
+            <View style={styles.metaRow}>
+              <PressableScale onPress={copyId} style={styles.idPill} accessibilityRole="button" accessibilityLabel={c.copyId(t.id)}>
+                <AppText variant="micro" color="muted">
+                  {c.idLabel}
+                </AppText>
+                <AppText variant="label" style={{ fontSize: 12, letterSpacing: 0.5 }}>
+                  {t.id}
+                </AppText>
+                <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? colors.success : colors.muted} />
+              </PressableScale>
             </View>
-          </Animated.View>
-          <Animated.View entering={enterUp(stagger(1))}>
-            <PressableScale onPress={copyId} style={styles.idPill} accessibilityRole="button" accessibilityLabel={`Template ID ${t.id}, copy`}>
-              <AppText variant="micro" color="muted">
-                ID
-              </AppText>
-              <AppText variant="label" style={{ fontSize: 12, letterSpacing: 0.5 }}>
-                {t.id}
-              </AppText>
-              <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? colors.success : colors.muted} />
-            </PressableScale>
           </Animated.View>
           <Animated.View entering={enterUp(stagger(2))} style={styles.facts}>
             {facts.map((f, i) => (
@@ -154,38 +148,24 @@ export default function TemplatePreview() {
               </View>
             ))}
           </Animated.View>
-          <Animated.View entering={enterUp(stagger(3))}>
-            <AppText variant="bodySm" color="muted" style={{ lineHeight: 20 }}>
-              {t.description}
-            </AppText>
-          </Animated.View>
+          {t.description ? (
+            <Animated.View entering={enterUp(stagger(3))}>
+              <AppText variant="bodySm" color="muted" align="center" numberOfLines={2} style={{ lineHeight: 20 }}>
+                {t.description}
+              </AppText>
+            </Animated.View>
+          ) : null}
         </View>
       </ScrollView>
 
-      {/* Sticky price + CTA (price is dynamic from the API) */}
-      <StickyFooter>
-        <View style={styles.priceRow}>
-          <View>
-            <AppText variant="caption" color="muted" style={{ fontSize: 11 }}>
-              Price for HD video
-            </AppText>
-            <View style={styles.amount}>
-              <AppText variant="h2">{formatPrice(t.price, t.currency)}</AppText>
-              {t.originalPrice ? (
-                <AppText variant="label" style={styles.strike}>
-                  {formatPrice(t.originalPrice, t.currency)}
-                </AppText>
-              ) : null}
-            </View>
-          </View>
-          {off ? (
-            <View style={styles.off}>
-              <AppText variant="micro" style={{ color: colors.success, fontFamily: 'Inter_700Bold' }}>{`${off}% OFF`}</AppText>
-            </View>
-          ) : null}
-        </View>
-        <Button label={`Use this template · ${formatPrice(t.price, t.currency)}`} onPress={useTemplateNow} />
-      </StickyFooter>
+      {/* Continue only: the price is shown later, on the preview & pay screen */}
+      <LinearGradient
+        colors={['rgba(10,10,15,0)', colors.bg, colors.bg]}
+        locations={[0, 0.35, 1]}
+        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 10 }]}
+      >
+        <Button label={tr.common.continue} onPress={useTemplateNow} />
+      </LinearGradient>
     </View>
   );
 }
@@ -193,12 +173,20 @@ export default function TemplatePreview() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   loading: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-  heroShine: { position: 'absolute', width: 260, height: 260, borderRadius: 130, top: -80, right: -50, backgroundColor: 'rgba(255,255,255,0.16)' },
-  heroTop: { position: 'absolute', left: screenPadding, right: screenPadding, flexDirection: 'row', justifyContent: 'space-between' },
-  caption: { position: 'absolute', left: 0, right: 0, fontFamily: 'Inter_800ExtraBold' },
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0.22 },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: screenPadding },
+  cardWrap: { alignItems: 'center', marginTop: 16 },
+  card: {
+    borderRadius: radius.xxl,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 12,
+  },
+  cardTag: { position: 'absolute', top: 12, left: 12 },
   play: {
-    position: 'absolute',
-    alignSelf: 'center',
     width: 64,
     height: 64,
     borderRadius: 32,
@@ -209,15 +197,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingLeft: 3,
   },
-  heroBottom: { position: 'absolute', bottom: 34, left: screenPadding, right: screenPadding, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  soundPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
-  durPill: { backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
-  info: { paddingHorizontal: screenPadding, gap: 14, marginTop: -6 },
-  tags: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  nameRow: { flexDirection: 'row', alignItems: 'center' },
-  made: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  cardBottom: { position: 'absolute', bottom: 12, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  info: { paddingHorizontal: screenPadding, gap: 16, marginTop: 20 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   idPill: {
-    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -232,8 +216,5 @@ const styles = StyleSheet.create({
   factWrap: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   fact: { flex: 1, alignItems: 'center', gap: 3 },
   divider: { width: 1, height: 40, backgroundColor: 'rgba(255,255,255,0.08)' },
-  priceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  amount: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  strike: { color: colors.disabled, textDecorationLine: 'line-through' },
-  off: { backgroundColor: 'rgba(43,217,124,0.15)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 32, paddingHorizontal: screenPadding },
 });

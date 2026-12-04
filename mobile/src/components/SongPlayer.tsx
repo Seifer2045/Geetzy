@@ -1,34 +1,49 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useEvent } from 'expo';
-import { useVideoPlayer } from 'expo-video';
+import { useSafeVideoPlayer } from '@/hooks/useSafeVideoPlayer';
+import { useT } from '@/i18n';
 import { colors } from '@/theme';
 import { AppText } from './AppText';
 import { PauseGlyph, PlayGlyph } from './Icon';
 import { PressableScale } from './PressableScale';
 import { makePeaks, Waveform } from './Waveform';
 
-type Props = { uri: string; durationSec: number; width: number };
+type Props = {
+  uri: string;
+  durationSec: number;
+  width: number;
+  /** Play only `startSec`..`startSec + durationSec` of the file (the part the video uses). 0 = the whole file. */
+  startSec?: number;
+};
 
 /** Plays one short song from a URL (expo-video as an audio player, so no extra native module). */
-export const SongPlayer = ({ uri, durationSec, width }: Props) => {
-  const player = useVideoPlayer(uri, (p) => {
+export const SongPlayer = ({ uri, durationSec, width, startSec = 0 }: Props) => {
+  const t = useT();
+  const player = useSafeVideoPlayer(uri, (p) => {
     p.loop = false;
     p.timeUpdateEventInterval = 0.2;
+    if (startSec > 0) p.currentTime = startSec;
   });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const time = useEvent(player, 'timeUpdate', { currentTime: 0, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 });
   const peaks = useMemo(() => makePeaks(44, 3), []);
-  const total = player.duration > 0 ? player.duration : durationSec;
-  const current = Math.min(time.currentTime, total);
+  const windowed = startSec > 0;
+  const total = windowed ? durationSec : player.duration > 0 ? player.duration : durationSec;
+  const current = Math.min(Math.max(0, time.currentTime - startSec), total);
   const done = total > 0 && current >= total - 0.3;
+
+  // a part of the file: stop at its end, like the video does
+  useEffect(() => {
+    if (windowed && isPlaying && done) player.pause();
+  }, [windowed, isPlaying, done, player]);
 
   const toggle = () => {
     if (isPlaying) {
       player.pause();
       return;
     }
-    if (done) player.currentTime = 0;
+    if (done || time.currentTime < startSec) player.currentTime = startSec;
     player.play();
   };
 
@@ -40,7 +55,7 @@ export const SongPlayer = ({ uri, durationSec, width }: Props) => {
         onPress={toggle}
         style={styles.btn}
         accessibilityRole="button"
-        accessibilityLabel={isPlaying ? 'Pause your song' : 'Play your song'}
+        accessibilityLabel={isPlaying ? t.components.songPlayer.pause : t.components.songPlayer.play}
       >
         {isPlaying ? <PauseGlyph size={18} color={colors.bg} /> : <PlayGlyph size={18} color={colors.bg} />}
       </PressableScale>

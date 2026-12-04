@@ -3,7 +3,7 @@
   run_art      Takes the background the admin UPLOADED (no AI), fits it to 9:16, and for video layouts adds our
                frame overlay (transparent holes). Pillow only, so it costs nothing.
   run_preview  Renders the template exactly like a user's gift, with built-in sample photos + a sample name.
-               Photo templates: in-process (Pillow). Videos: JSON2Video, finished by the webhook.
+               Photo templates: in-process (Pillow). Videos: Shotstack, finished by the callback.
 All steps are safe to call twice (claimed with a compare-and-set on the status column).
 """
 import logging
@@ -16,14 +16,19 @@ from ..config import get_settings
 from ..db import MEDIA_BUCKET, TEMPLATE_BUCKET, db, one, public_url, signed_url, upload_bytes
 from ..placeholders import fill
 from ..providers import elevenlabs
+from ..services import song_design
 from ..services.songs import get_or_make_song
 from ..services.render_body import movie_body
-from ..video.json2video import create_movie, get_movie, split_video_prompt
+from ..video.shotstack import DONE, FAILED, create_render, get_render, split_video_prompt
+from ..video.poster import poster_jpg
 from ..video.watermark import shrink_photo
 from . import art as art_mod
 from .compose import compose_image
-from .layouts import get_layout, FREE_LAYOUT
-from .samples import SAMPLE_FUN_FACT, SAMPLE_NAME, SAMPLE_SENDER, sample_photos
+from ..providers import unsplash
+from ..services.render_body import photo_frames
+from .layouts import CANVAS, get_layout, FREE_LAYOUT
+from .sample_photos import ensure_photos
+from .samples import SAMPLE_BIRTH_DAY, SAMPLE_BIRTH_MONTH, SAMPLE_BIRTH_YEAR, SAMPLE_FUN_FACT, SAMPLE_NAME, SAMPLE_SENDER, sample_photos
 
 log = logging.getLogger("geetzy.studio")
 
@@ -136,7 +141,7 @@ def run_preview(template_id: str) -> str:
 
 def _preview_image(tpl: dict, layout) -> str:
     bg = _download(public_url(TEMPLATE_BUCKET, tpl["art_bg_path"]))  # type: ignore[arg-type]
-    full = compose_image(bg, layout.slots, sample_photos(layout.photo_count),
+    full = compose_image(bg, layout.slots, _image_samples(tpl, layout),
                          recipient=SAMPLE_NAME, sender=SAMPLE_SENDER, occasion=tpl["occasion"])
     path = upload_bytes(TEMPLATE_BUCKET, f"templates/{tpl['id']}/preview_{int(time.time())}.jpg", shrink_photo(full, 720), "image/jpeg")
     _set(tpl["id"], preview_video_path=path, preview_url=public_url(TEMPLATE_BUCKET, path), thumb_path=path,
@@ -144,17 +149,64 @@ def _preview_image(tpl: dict, layout) -> str:
     return "ready"
 
 
-def _sample_song(tpl: dict) -> tuple[str | None, int]:
+def _poster_fields(tid: str, video: bytes) -> dict:
+    """A frame of the new preview becomes the template's card picture (thumb_path). Nothing changes if it fails."""
+    jpg = poster_jpg(video)
+    if not jpg:
+        return {}
+    try:
+        return {"thumb_path": upload_bytes(TEMPLATE_BUCKET, f"templates/{tid}/poster_{int(time.time())}.jpg", jpg, "image/jpeg")}
+    except Exception:  # noqa: BLE001
+        log.exception("poster upload for %s failed", tid)
+        return {}
+
+
+def _image_samples(tpl: dict, layout) -> list[bytes]:
+    """Stand-in photos for a photo template: Unsplash photos cut to each slot (our composite is the result), else silhouettes."""
+    picked = ensure_photos(tpl, layout.photo_count, _category_name(tpl))
+    if picked:
+        try:
+            out = []
+            for i, slot in enumerate(layout.slots):
+                _, _, w, h = slot.px(CANVAS)
+                out.append(_download(unsplash.sized_url(picked[i % len(picked)]["raw_url"], w, h)))
+            return out
+        except Exception:  # noqa: BLE001 — a missing photo must not fail the preview
+            log.exception("Unsplash photos for %s could not be downloaded, using silhouettes", tpl["id"])
+    return sample_photos(layout.photo_count)
+
+
+def _video_samples(tpl: dict, layout, n: int) -> tuple[list[str], dict[str, str]]:
+    """(photo urls, per-frame cuts) for a video preview. Unsplash photos are hotlinked (their rule): the full-screen size plus one
+    face-centred crop per frame the design shows. No Unsplash photos -> silhouettes uploaded to our bucket, no cuts."""
+    picked = ensure_photos(tpl, n, _category_name(tpl))
+    if picked:
+        frames = photo_frames(tpl, n_photos=n, studio_art=bool(tpl.get("art_path")), slot=layout.slots[0])
+        urls = [unsplash.sized_url(p["raw_url"], *CANVAS) for p in picked]
+        variants = {f"{k}:{w}x{h}": unsplash.sized_url(picked[k - 1]["raw_url"], w, h) for k, sizes in frames.items() for w, h in sizes}
+        return urls, variants
+    stamp = int(time.time())
+    urls = [
+        public_url(TEMPLATE_BUCKET, upload_bytes(TEMPLATE_BUCKET, f"templates/{tpl['id']}/samples/{stamp}_{i}.jpg", data, "image/jpeg"))
+        for i, data in enumerate(sample_photos(n))
+    ]
+    return [u for u in urls if u], {}
+
+
+def _sample_song(tpl: dict) -> tuple[str | None, float]:
     """(audio url, seek seconds) for the admin's preview.
 
-    Fixed/own song → the admin's file (free). "upload" mode → silent (users bring their song).
-    AI → one ElevenLabs call, cached by prompt so re-rendering the preview does not pay again.
+    none → silent. upload → the admin's optional sample file, else silent (users bring their song, never AI).
+    fixed → the shared song ("Generate song" or the admin's own file, e.g. a reference video's audio), silent until it
+    exists. ai → one ElevenLabs call from the audio prompt,
+    cached by prompt so re-rendering the preview does not pay again.
     """
     mode = tpl["song_mode"]
-    if mode == "none" or (mode == "upload" and not tpl.get("default_song_path")):
+    path = tpl.get("default_song_path")
+    if mode == "none" or (mode in ("upload", "fixed") and not path):
         return None, 0
-    if tpl.get("default_song_path"):
-        return public_url(TEMPLATE_BUCKET, tpl["default_song_path"]), int(tpl.get("default_song_start_sec") or 0)
+    if mode in ("upload", "fixed") and path:
+        return public_url(TEMPLATE_BUCKET, path), float(tpl.get("default_song_start_sec") or 0)
     direction = fill(tpl["song_prompt"], name=SAMPLE_NAME, sender=SAMPLE_SENDER, fun_fact=SAMPLE_FUN_FACT,
                      occasion=_category_name(tpl))
     prompt = elevenlabs.build_prompt(direction=direction, style=tpl["style"], seconds=tpl["duration_sec"])
@@ -164,34 +216,33 @@ def _sample_song(tpl: dict) -> tuple[str | None, int]:
         _log_ai("song", "elevenlabs", model, elevenlabs.EST_COST_SONG_USD, ok=ok, started=time.monotonic() - ms / 1000, error=err)
 
     path, _cached = get_or_make_song(prompt, seconds=tpl["duration_sec"], instrumental=bool(tpl.get("song_instrumental")), on_made=log_call)
-    # gift-media is private, so hand JSON2Video a signed URL.
+    # gift-media is private, so hand Shotstack a signed URL.
     return signed_url(MEDIA_BUCKET, path), 0
 
 
 def _preview_video(tpl: dict, layout) -> str:
     s = get_settings()
-    stamp = int(time.time())
-    photos = sample_photos(tpl["photos_max"])  # worst case: the most scenes a user can make
-    photo_urls = [
-        public_url(TEMPLATE_BUCKET, upload_bytes(TEMPLATE_BUCKET, f"templates/{tpl['id']}/samples/{stamp}_{i}.jpg", data, "image/jpeg"))
-        for i, data in enumerate(photos)
-    ]
+    photo_urls, variants = _video_samples(tpl, layout, tpl["photos_max"])  # worst case: every photo slot of the design filled
+    if tpl["song_mode"] == "fixed" and not tpl.get("default_song_path"):
+        if tpl.get("song_source") == "file":  # the admin's own file is missing: never fall back to a paid AI song
+            raise RuntimeError("Add the song file (Choose the song → Same song for all → Use a song file), then generate the preview again.")
+        tpl = song_design.ensure(tpl)  # "Same song for all" without its song yet: make it first, never a silent preview
     audio_url, seek = _sample_song(tpl)
     headline, closing = split_video_prompt(fill(tpl.get("video_prompt") or "", name=SAMPLE_NAME, sender=SAMPLE_SENDER,
                                                 fun_fact=SAMPLE_FUN_FACT, occasion=_category_name(tpl)))
 
     job = one(db().table("template_preview_jobs").insert({"template_id": tpl["id"]}).execute())
-    webhook = f"{s.base_url}/webhooks/json2video?secret={s.webhook_secret}&job={job['id']}&type=template"
+    callback = f"{s.base_url}/webhooks/shotstack?secret={s.webhook_secret}&job={job['id']}&type=template"
     body = movie_body(
         tpl, kind="preview", occasion=tpl["occasion"], recipient=SAMPLE_NAME, sender=SAMPLE_SENDER, fun_fact=SAMPLE_FUN_FACT,
-        photo_urls=[u for u in photo_urls if u], audio_url=audio_url, audio_seek=seek, fade=True, lyric_lines=[],
+        photo_urls=photo_urls, photo_variants=variants, audio_url=audio_url, audio_seek=seek, fade=True, lyric_lines=[],
         art_url=public_url(TEMPLATE_BUCKET, tpl["art_path"]), background_url=public_url(TEMPLATE_BUCKET, tpl.get("art_bg_path")),
-        slot=layout.slots[0], watermark=False, webhook_url=webhook,
-        client_data={"templateId": tpl["id"], "jobId": job["id"], "kind": "template-preview"}, headline=headline, closing=closing,
-        song_json=tpl.get("song_json") if audio_url else None,
+        slot=layout.slots[0], watermark=False, callback_url=callback, headline=headline, closing=closing,
+        song_json=tpl.get("song_json") if audio_url and tpl["song_mode"] == "fixed" else None,  # name voice = shared song only
+        birth_day=SAMPLE_BIRTH_DAY, birth_month=SAMPLE_BIRTH_MONTH, birth_year=SAMPLE_BIRTH_YEAR,
     )
     try:
-        project = create_movie(body)
+        project = create_render(body)
     except Exception as e:
         db().table("template_preview_jobs").update({"status": "error", "error": str(e)[:300], "finished_at": _now().isoformat()}).eq("id", job["id"]).execute()
         raise
@@ -214,7 +265,8 @@ def on_template_preview_done(job_id: str, *, success: bool, video_url: str | Non
             _set(tid, preview_status="error", preview_error=f"Could not save the preview: {e}"[:300])
             return "error"
         db().table("template_preview_jobs").update({"status": "done", **finished}).eq("id", job_id).execute()
-        _set(tid, preview_video_path=path, preview_url=public_url(TEMPLATE_BUCKET, path), preview_status="ready", preview_error=None)
+        _set(tid, preview_video_path=path, preview_url=public_url(TEMPLATE_BUCKET, path), preview_status="ready", preview_error=None,
+             **_poster_fields(tid, data))
         return "done"
     db().table("template_preview_jobs").update({"status": "error", "error": (error or "Render failed")[:300], **finished}).eq("id", job_id).execute()
     _set(tid, preview_status="error", preview_error=(error or "Render failed")[:300])
@@ -242,7 +294,7 @@ def sweep_templates() -> dict[str, int]:
         _set(r["id"], song_status="error", song_error="Timed out. Please try again.")
         done["timed_out"] += 1
 
-    # preview stuck "running": video previews wait for JSON2Video, so ask it; others just time out
+    # preview stuck "running": video previews wait for Shotstack, so ask it; others just time out
     for r in db().table("templates").select("id").eq("preview_status", "running").lt("updated_at", _ago(STUCK_AFTER)).limit(10).execute().data:
         job = one(db().table("template_preview_jobs").select("*").eq("template_id", r["id"]).in_("status", ["pending", "running"])
                   .order("created_at", desc=True).limit(1).execute())
@@ -252,13 +304,13 @@ def sweep_templates() -> dict[str, int]:
             continue
         done["polled"] += 1
         try:
-            movie = get_movie(job["provider_project_id"])
+            movie = get_render(job["provider_project_id"])
         except Exception:  # noqa: BLE001
             log.exception("status check failed for template job %s", job["id"])
             continue
         too_old = datetime.fromisoformat(job["created_at"]) < _now() - RENDER_TIMEOUT
-        if movie.get("status") == "done":
-            on_template_preview_done(job["id"], success=True, video_url=movie.get("url"), error=None)
-        elif movie.get("status") == "error" or too_old:
-            on_template_preview_done(job["id"], success=False, video_url=None, error=movie.get("message") or "Render timed out")
+        if movie["status"] == DONE:
+            on_template_preview_done(job["id"], success=True, video_url=movie["url"], error=None)
+        elif movie["status"] == FAILED or too_old:
+            on_template_preview_done(job["id"], success=False, video_url=None, error=movie["error"] or "Render timed out")
     return done

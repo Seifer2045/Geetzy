@@ -1,80 +1,146 @@
 import type { IconName } from '@/components/Icon';
-import type { Language, Mood, MusicStyle, Occasion, Relationship, Singer, TemplateStyle, Trait } from '@/api/types';
+import type { Language, Mood, MusicStyle, Occasion, Relationship, Singer, Trait } from '@/api/types';
+import { getAppLanguage, getT, type Messages } from '@/i18n';
 
-export const OCCASIONS: { id: Occasion; label: string; icon: IconName; colors: readonly [string, string]; soon?: boolean }[] = [
-  { id: 'birthday', label: 'Birthday', icon: 'cake', colors: ['#FF4D8D', '#C2185B'] },
-  { id: 'anniversary', label: 'Anniversary', icon: 'heart', colors: ['#FF8A5C', '#E0306E'] },
-  { id: 'apology', label: 'Apology', icon: 'chatHeart', colors: ['#6C8CFF', '#4B2BC8'] },
-  { id: 'festival', label: 'Festivals', icon: 'diya', colors: ['#FFC857', '#E07A00'], soon: true },
+/**
+ * Gives each item a `label` read from the CURRENT app language every time it is used (so lists defined here switch
+ * between English and Hindi without being rebuilt). Labels are never sent to the backend, only the ids.
+ */
+const withLabels = <T extends { id: string }>(items: T[], pick: (t: Messages) => Record<string, string>): (T & { label: string })[] =>
+  items.map((item) => Object.defineProperty({ ...item }, 'label', { get: () => pick(getT())[item.id] ?? item.id, enumerable: true }) as T & { label: string });
+
+export const OCCASIONS = withLabels<{ id: Occasion; icon: IconName; colors: readonly [string, string]; soon?: boolean }>(
+  [
+    { id: 'birthday', icon: 'cake', colors: ['#FF4D8D', '#C2185B'] },
+    { id: 'anniversary', icon: 'heart', colors: ['#FF8A5C', '#E0306E'] },
+    // slug 'apology' = the "Couple" category since 2026-12-03 (slug kept for old gifts and saved templates)
+    { id: 'apology', icon: 'heart', colors: ['#FF4D8D', '#C04CF0'] },
+    { id: 'festival', icon: 'diya', colors: ['#FFC857', '#E07A00'], soon: true },
+  ],
+  (t) => t.catalog.occasions,
+);
+
+const CATEGORY_ICONS: Record<string, IconName> = { birthday: 'cake', anniversary: 'heart', apology: 'heart', festival: 'diya' };
+
+/**
+ * The admin can still type an emoji for a category or tag, but the app never shows emoji: it turns the
+ * emoji (or the name) into one of our line icons. Unknown ones get the sparkle.
+ */
+const EMOJI_ICONS: [string[], IconName][] = [
+  [['🔥'], 'flame'],
+  [['🎂', '🍰', '🧁', '🎈'], 'cake'],
+  [['❤', '💑', '💕', '💖', '💗', '💘', '💞', '😍', '🥰', '💍', '💌'], 'heart'],
+  [['🪔', '🎆', '🎇', '🕯'], 'diya'],
+  [['📼', '📻', '🕹'], 'cassette'],
+  [['⭐', '🌟', '💫', '🏆'], 'star'],
+  [['⚡', '🚀'], 'bolt'],
+  [['🎵', '🎶', '🎤', '🎧', '🎸', '🥁'], 'music'],
+  [['📷', '📸', '🖼'], 'image'],
+  [['🎬', '🎥', '📽'], 'film'],
+  [['😀', '😃', '😄', '😁', '😊', '🙂', '😂'], 'smile'],
+  [['✨', '🎉', '🎊', '🎁'], 'sparkle'],
 ];
+const iconForEmoji = (emoji?: string | null): IconName | null => {
+  if (!emoji) return null;
+  return EMOJI_ICONS.find(([list]) => list.some((e) => emoji.includes(e)))?.[1] ?? null;
+};
 
-const CATEGORY_ICONS: Record<string, IconName> = { birthday: 'cake', anniversary: 'heart', apology: 'chatHeart', festival: 'diya' };
-/** Icon for a category slug; new admin-made categories use the sparkle (or their emoji where shown). */
-export const categoryIcon = (slug: string): IconName => CATEGORY_ICONS[slug] ?? 'sparkle';
+/** Icon for a category: built-in slugs first, then the admin's emoji, else the sparkle. */
+export const categoryIcon = (slug: string, emoji?: string | null): IconName => CATEGORY_ICONS[slug] ?? iconForEmoji(emoji) ?? 'sparkle';
+
+const TAG_ICONS: Record<string, IconName> = {
+  trending: 'flame', hot: 'flame', popular: 'flame',
+  new: 'sparkle', fresh: 'sparkle',
+  amazing: 'star', best: 'star', top: 'star', premium: 'star',
+  retro: 'cassette', vintage: 'cassette',
+  love: 'heart', romantic: 'heart',
+  music: 'music', fast: 'bolt', viral: 'bolt',
+};
+/** Icon for a Home tag (Trending, New, …): by name, then by the admin's emoji. No icon when nothing fits. */
+export const tagIcon = (tag: { name: string; emoji?: string | null }): IconName | undefined =>
+  TAG_ICONS[tag.name.trim().toLowerCase()] ?? iconForEmoji(tag.emoji) ?? undefined;
 
 export const occasionLabel = (o: Occasion) => OCCASIONS.find((x) => x.id === o)?.label ?? o;
 
-export const STYLES: { id: TemplateStyle; label: string; icon: IconName; colors: readonly [string, string]; count: number }[] = [
-  { id: 'bollywood', label: 'Bollywood', icon: 'star', colors: ['#FFC857', '#E0306E'], count: 48 },
-  { id: 'retro', label: 'Retro', icon: 'cassette', colors: ['#FF9E6B', '#7A1E5C'], count: 31 },
-  { id: 'genz', label: 'Gen Z', icon: 'bolt', colors: ['#3DF5C8', '#5B2BD8'], count: 40 },
-];
+/**
+ * Category name to show: the admin's name, except that in Hindi the built-in categories (birthday, anniversary,
+ * couple, festival) use our Hindi word. Other admin categories show as the admin wrote them.
+ */
+export const categoryName = (slug: string, name: string) => (getAppLanguage() === 'hi' ? (getT().catalog.occasions[slug] ?? name) : name);
 
-export const MOODS: { id: Mood; label: string; icon: IconName }[] = [
-  { id: 'happy', label: 'Happy', icon: 'smile' },
-  { id: 'filmy', label: 'Filmy', icon: 'star' },
-  { id: 'romantic', label: 'Romantic', icon: 'heart' },
-  { id: 'party', label: 'Party', icon: 'bolt' },
-];
+export const MOODS = withLabels<{ id: Mood; icon: IconName }>(
+  [
+    { id: 'happy', icon: 'smile' },
+    { id: 'filmy', icon: 'star' },
+    { id: 'romantic', icon: 'heart' },
+    { id: 'party', icon: 'bolt' },
+  ],
+  (t) => t.catalog.moods,
+);
 
-export const SINGERS: { id: Singer; label: string }[] = [
-  { id: 'female', label: 'Female' },
-  { id: 'male', label: 'Male' },
-  { id: 'duet', label: 'Duet' },
-];
+export const SINGERS = withLabels<{ id: Singer }>(
+  [
+    { id: 'female' },
+    { id: 'male' },
+    { id: 'duet' },
+  ],
+  (t) => t.catalog.singers,
+);
 
 // ---- Personal song choices (ids match backend/app/schemas.py and services/song_prompt.py)
-export const LANGUAGES: { id: Language; label: string }[] = [
-  { id: 'hinglish', label: 'Hinglish' },
-  { id: 'hindi', label: 'Hindi' },
-  { id: 'english', label: 'English' },
-  { id: 'punjabi', label: 'Punjabi' },
-  { id: 'tamil', label: 'Tamil' },
-  { id: 'telugu', label: 'Telugu' },
-];
+export const LANGUAGES = withLabels<{ id: Language }>(
+  [
+    { id: 'hinglish' },
+    { id: 'hindi' },
+    { id: 'english' },
+    { id: 'punjabi' },
+    { id: 'tamil' },
+    { id: 'telugu' },
+  ],
+  (t) => t.catalog.languages,
+);
 
-export const MUSIC_STYLES: { id: MusicStyle; label: string }[] = [
-  { id: 'bollywood_pop', label: 'Bollywood pop' },
-  { id: 'punjabi_bhangra', label: 'Punjabi bhangra' },
-  { id: 'acoustic', label: 'Acoustic' },
-  { id: 'lofi', label: 'Lo-fi chill' },
-  { id: 'edm_party', label: 'EDM party' },
-  { id: 'sufi', label: 'Sufi / Qawwali' },
-  { id: 'ballad', label: 'Slow ballad' },
-];
+export const MUSIC_STYLES = withLabels<{ id: MusicStyle }>(
+  [
+    { id: 'bollywood_pop' },
+    { id: 'punjabi_bhangra' },
+    { id: 'acoustic' },
+    { id: 'lofi' },
+    { id: 'edm_party' },
+    { id: 'sufi' },
+    { id: 'ballad' },
+  ],
+  (t) => t.catalog.musicStyles,
+);
 
-export const RELATIONSHIPS: { id: Relationship; label: string }[] = [
-  { id: 'friend', label: 'Friend' },
-  { id: 'partner', label: 'Partner' },
-  { id: 'mom', label: 'Mom' },
-  { id: 'dad', label: 'Dad' },
-  { id: 'sibling', label: 'Brother / Sister' },
-  { id: 'colleague', label: 'Colleague' },
-  { id: 'relative', label: 'Relative' },
-];
+export const RELATIONSHIPS = withLabels<{ id: Relationship }>(
+  [
+    { id: 'friend' },
+    { id: 'partner' },
+    { id: 'mom' },
+    { id: 'dad' },
+    { id: 'sibling' },
+    { id: 'colleague' },
+    { id: 'relative' },
+  ],
+  (t) => t.catalog.relationships,
+);
 
-export const TRAITS: { id: Trait; label: string }[] = [
-  { id: 'funny', label: 'Funny' },
-  { id: 'caring', label: 'Caring' },
-  { id: 'foodie', label: 'Foodie' },
-  { id: 'always_late', label: 'Always late' },
-  { id: 'dancer', label: 'Loves dancing' },
-  { id: 'traveller', label: 'Traveller' },
-  { id: 'gamer', label: 'Gamer' },
-  { id: 'bookworm', label: 'Bookworm' },
-  { id: 'sporty', label: 'Sporty' },
-  { id: 'shy', label: 'Shy and sweet' },
-];
+export const TRAITS = withLabels<{ id: Trait }>(
+  [
+    { id: 'funny' },
+    { id: 'caring' },
+    { id: 'foodie' },
+    { id: 'always_late' },
+    { id: 'dancer' },
+    { id: 'traveller' },
+    { id: 'gamer' },
+    { id: 'bookworm' },
+    { id: 'sporty' },
+    { id: 'shy' },
+  ],
+  (t) => t.catalog.traits,
+);
 
 export const MAX_TRAITS = 3;
 export const MAX_IDEA = 150;

@@ -8,7 +8,7 @@ export type PreviewProps = {
   name: string; emoji: string; categoryName: string; colorFrom: string; colorTo: string;
   slots: SlotShape[]; isImage: boolean; photosMin: number; photosMax: number; durationSec: number;
   videoPrompt: string; price: number | null; originalPrice: number | null; bgUrl: string | null;
-  songLabel: string; description: string;
+  songLabel: string; description: string; hasDesign?: boolean;
 };
 
 const SAMPLE_PHOTO = ['#FF8FB1', '#9B7BFF', '#FFC857', '#59D0B5', '#7CB8FF'];
@@ -63,7 +63,7 @@ export function LivePreview(p: PreviewProps) {
           <div className="absolute inset-x-0 top-[3%] text-center text-[10px] font-bold tracking-widest text-white/50">GEETZY · PREVIEW</div>
           {p.price !== null && (
             <div className="absolute bottom-3 right-3 rounded-full bg-black/55 px-2.5 py-1 text-xs font-bold text-gold">
-              ₹{p.price}{p.originalPrice ? <s className="ml-1 text-white/50">₹{p.originalPrice}</s> : null}
+              {p.price === 0 ? 'Free' : `₹${p.price}`}{p.originalPrice ? <s className="ml-1 text-white/50">₹{p.originalPrice}</s> : null}
             </div>
           )}
           <div className="absolute bottom-3 left-3 text-lg" aria-hidden>{p.emoji}</div>
@@ -95,12 +95,12 @@ export function LivePreview(p: PreviewProps) {
         )}
         <ul className="space-y-1 text-xs text-ink-muted">
           <li>🎵 Song: <b className="text-ink">{p.songLabel}</b></li>
-          <li>💰 Price in the app: <b className="text-ink">{p.price === null ? '—' : `₹${p.price}`}</b></li>
-          <li>🖼 Background: <b className="text-ink">{p.bgUrl ? 'your upload' : 'gradient from the two colours'}</b></li>
+          <li>💰 Price in the app: <b className="text-ink">{p.price === null ? '—' : p.price === 0 ? 'Free' : `₹${p.price}`}</b></li>
+          <li>🖼 Background: <b className="text-ink">{p.bgUrl ? 'your upload (behind every scene)' : p.hasDesign ? 'from the design JSON (scene colours and glows)' : 'gradient from the two colours'}</b></li>
         </ul>
         <p className="rounded-xl border border-line bg-white/[0.04] p-2 text-xs text-ink-faint">
-          This is a quick sketch to check text, colours and photo frames. If you use a JSON2Video design, the real look comes from its JSON. Use <b>Save &amp; generate preview</b> below to render the real video
-          (costs about {p.durationSec} JSON2Video credits{p.songLabel.startsWith('AI') ? ' and one ElevenLabs song' : ''}).
+          This is a quick sketch to check text, colours and photo frames. If you use a Shotstack design, the real look comes from its JSON. Use <b>Save &amp; generate preview</b> below to render the real video
+          (uses Shotstack render credits for {p.durationSec} s of video, free on the stage sandbox{p.songLabel.startsWith('AI') ? ' and one ElevenLabs song' : ''}).
         </p>
       </div>
     </div>

@@ -11,13 +11,16 @@ type Props = {
   onPress?: () => void;
   variant?: Variant;
   icon?: React.ReactNode;
+  /** Shown after the label (e.g. an arrow on "Next"); hidden while loading. */
+  iconAfter?: React.ReactNode;
   loading?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
 };
 
-export const Button = ({ label, onPress, variant = 'primary', icon, loading, disabled, style, accessibilityLabel }: Props) => {
+export const Button = ({ label, onPress, variant = 'primary', icon, iconAfter, loading, disabled, style, accessibilityLabel, accessibilityHint }: Props) => {
   const textColor = variant === 'light' ? colors.ink : colors.text;
   const content = (
     <View style={styles.row}>
@@ -25,6 +28,7 @@ export const Button = ({ label, onPress, variant = 'primary', icon, loading, dis
       <AppText variant="title" style={{ color: textColor, fontSize: 16 }}>
         {label}
       </AppText>
+      {loading ? null : iconAfter}
     </View>
   );
 
@@ -35,6 +39,7 @@ export const Button = ({ label, onPress, variant = 'primary', icon, loading, dis
       haptic={variant === 'primary' ? 'medium' : 'light'}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: Boolean(disabled), busy: Boolean(loading) }}
       style={[styles.base, variant === 'primary' && !disabled ? shadows.brandGlow : null, style]}
     >

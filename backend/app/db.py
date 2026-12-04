@@ -32,6 +32,19 @@ def signed_url(bucket: str, path: str | None, seconds: int = SIGNED_URL_SECONDS)
     return res.get("signedURL") or res.get("signedUrl")
 
 
+def signed_urls(bucket: str, paths: list[str], seconds: int = SIGNED_URL_SECONDS) -> dict[str, str]:
+    """Many signed URLs in ONE request: {path: url}. Files that do not exist are left out."""
+    paths = [p for p in dict.fromkeys(paths) if p]
+    if not paths:
+        return {}
+    out: dict[str, str] = {}
+    for item in db().storage.from_(bucket).create_signed_urls(paths, seconds):
+        url = item.get("signedURL") or item.get("signedUrl")
+        if url and not item.get("error"):
+            out[item["path"]] = url
+    return out
+
+
 def upload_bytes(bucket: str, path: str, data: bytes, content_type: str) -> str:
     db().storage.from_(bucket).upload(path, data, {"content-type": content_type, "upsert": "true"})
     return path

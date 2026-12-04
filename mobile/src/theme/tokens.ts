@@ -48,7 +48,25 @@ export const fonts = {
   semibold: 'Inter_600SemiBold',
   bold: 'Inter_700Bold',
   extrabold: 'Inter_800ExtraBold',
+  /** Display face (Baloo 2) for question titles in guided steps. Everything else stays Inter. */
+  display: 'Baloo2_700Bold',
+  displayHeavy: 'Baloo2_800ExtraBold',
 } as const;
+
+/**
+ * Hindi (app language हिन्दी): Inter has no Devanagari letters, so AppText swaps each Inter weight for the same weight of
+ * Noto Sans Devanagari (it has Latin letters too, so names typed in English match). Baloo 2 has Devanagari: it stays.
+ */
+export const devanagariFonts: Record<string, string> = {
+  Inter_400Regular: 'NotoSansDevanagari_400Regular',
+  Inter_500Medium: 'NotoSansDevanagari_500Medium',
+  Inter_600SemiBold: 'NotoSansDevanagari_600SemiBold',
+  Inter_700Bold: 'NotoSansDevanagari_700Bold',
+  Inter_800ExtraBold: 'NotoSansDevanagari_800ExtraBold',
+};
+
+/** Devanagari needs room above and below for matras: minimum line height = font size × this (Noto's own is 1.3). */
+export const devanagariLineHeight = 1.4;
 
 const ls = (size: number, percent: number) => (size * percent) / 100;
 
@@ -77,6 +95,8 @@ export const motion = {
   pressScale: 0.97,
   pressMs: 120,
   enterOffset: 12,
+  /** Guided steps that slide in sideways with a zoom (song screen). */
+  slideMs: 520,
   // No overshoot: high damping springs only.
   spring: { mass: 0.4, damping: 18, stiffness: 220 },
 } as const;

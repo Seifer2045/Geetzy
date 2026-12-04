@@ -4,7 +4,7 @@ import pytest
 from app.providers import elevenlabs
 from app.services import songs
 from app.services.pricing import effective_price, nearest_tier
-from app.video.json2video import MovieInput, build_movie, split_video_prompt
+from app.video.shotstack import TRANSITION_SEC, MovieInput, build_movie, split_video_prompt
 
 TIERS = [{"id": "tier_29", "price_inr": 29}, {"id": "tier_49", "price_inr": 49}, {"id": "tier_99", "price_inr": 99}]
 
@@ -12,6 +12,7 @@ TIERS = [{"id": "tier_29", "price_inr": 29}, {"id": "tier_49", "price_inr": 49},
 def test_custom_price_wins_over_tier_price():
     assert effective_price({"custom_price_inr": 59, "price_tiers": {"price_inr": 49}}) == 59
     assert effective_price({"custom_price_inr": None, "price_tiers": {"price_inr": 49}}) == 49
+    assert effective_price({"custom_price_inr": 0, "price_tiers": {"price_inr": 29}}) == 0   # a free template stays free
 
 
 def test_nearest_tier_snaps_and_ties_go_cheaper():
@@ -29,11 +30,15 @@ def test_video_prompt_lines_become_headline_and_closing():
 def _movie(**kw):
     base = dict(kind="hd", occasion="birthday", style="genz", recipient_name="Priya", sender_name="Rahul",
                 photo_urls=["a", "b", "c"], audio_url="x.mp3")
-    return build_movie(MovieInput(**{**base, **kw}), webhook_url="https://w", client_data={})
+    return build_movie(MovieInput(**{**base, **kw}))
+
+
+def _clips(m, kind):
+    return sorted((c for t in m["timeline"]["tracks"] for c in t["clips"] if c["asset"]["type"] == kind), key=lambda c: c["start"])
 
 
 def _texts(m):
-    return [e["text"] for s in m["scenes"] for e in s["elements"] if e["type"] == "text"]
+    return [c["asset"]["text"] for c in _clips(m, "text")]
 
 
 def test_admin_headline_and_closing_replace_defaults():
@@ -44,11 +49,12 @@ def test_admin_headline_and_closing_replace_defaults():
 
 
 @pytest.mark.parametrize("n", [1, 3, 5, 10])
-def test_photo_count_drives_scene_count_and_total_length(n):
+def test_photo_count_drives_clip_count_and_total_length(n):
     m = _movie(photo_urls=[str(i) for i in range(n)], duration_sec=15)
-    assert len(m["scenes"]) == n
-    total = sum(s["duration"] for s in m["scenes"]) - (n - 1) * 0.6
-    assert abs(total - 15) < 0.01
+    photos = _clips(m, "image")
+    assert len(photos) == n
+    assert abs(photos[-1]["start"] + photos[-1]["length"] - 15) < 0.01
+    assert all(abs(b["start"] - (a["start"] + a["length"] - TRANSITION_SEC)) < 0.01 for a, b in zip(photos, photos[1:]))
 
 
 class _Table:

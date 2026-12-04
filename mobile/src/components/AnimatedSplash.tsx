@@ -12,8 +12,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { brand } from '@/config/brand';
-import { colors } from '@/theme';
+import { useT } from '@/i18n';
+import { colors, fonts } from '@/theme';
 import { AppText } from './AppText';
+import { Icon } from './Icon';
 import { GlowBackground } from './GlowBackground';
 import { LogoMark } from './Illustrations';
 import { GradientFill } from './primitives';
@@ -44,6 +46,7 @@ const Bar = ({ index, height }: { index: number; height: number }) => {
  * glows bloom → logo pops in with a twist → wordmark & tagline rise → sound bars bounce → fade out.
  */
 export const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
+  const t = useT();
   const reduce = useReducedMotion();
   const glow = useSharedValue(0);
   const logoP = useSharedValue(0);
@@ -83,7 +86,7 @@ export const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
   const footStyle = useAnimatedStyle(() => ({ opacity: foot.value }));
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, styles.root, rootStyle]} accessibilityLabel={`${brand.name} is loading`}>
+    <Animated.View style={[StyleSheet.absoluteFill, styles.root, rootStyle]} accessibilityLabel={t.components.splash.loading(brand.name)}>
       <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
         <GlowBackground variant="center" />
       </Animated.View>
@@ -97,8 +100,8 @@ export const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
           </AppText>
         </Animated.View>
         <Animated.View style={tagStyle}>
-          <AppText variant="bodySm" color="muted" style={{ fontFamily: 'Inter_500Medium', fontSize: 14 }}>
-            {brand.tagline}
+          <AppText variant="bodySm" color="muted" style={{ fontFamily: fonts.medium, fontSize: 14 }}>
+            {t.components.splash.tagline}
           </AppText>
         </Animated.View>
         <Animated.View style={[styles.wave, waveStyle]}>
@@ -108,9 +111,15 @@ export const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
         </Animated.View>
       </View>
       <Animated.View style={[styles.footer, footStyle]}>
-        <AppText variant="caption" style={{ color: '#5E5873' }}>
-          Made with ♥ in India
-        </AppText>
+        <View style={styles.footerRow}>
+          <AppText variant="caption" style={{ color: '#5E5873' }}>
+            {t.components.splash.madeBefore}
+          </AppText>
+          <Icon name="heart" size={12} color={colors.pink} strokeWidth={2.2} />
+          <AppText variant="caption" style={{ color: '#5E5873' }}>
+            {t.components.splash.madeAfter}
+          </AppText>
+        </View>
       </Animated.View>
     </Animated.View>
   );
@@ -121,4 +130,5 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   wave: { flexDirection: 'row', alignItems: 'center', gap: 13, height: 28, marginTop: 24 },
   footer: { position: 'absolute', bottom: 48, alignSelf: 'center' },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

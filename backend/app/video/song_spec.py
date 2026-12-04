@@ -1,7 +1,7 @@
 """Song spec: the shared song of a template, described as small strict JSON.
 
 One ElevenLabs song is made per template (not per gift). This JSON says how it is built and WHERE the gift's name is
-spoken over it by JSON2Video, so the template's captions and the renderer (voice) work from the same timings.
+spoken over it by Shotstack (text-to-speech), so the template's captions and the renderer (voice) work from the same timings.
 
     {"version": 1, "duration_sec": 15, "instrumental": true,
      "sections":   [{"name": "intro", "start": 0, "end": 3}, ...],

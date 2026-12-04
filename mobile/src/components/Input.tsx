@@ -1,18 +1,36 @@
 import { useState } from 'react';
 import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { useFontFamily } from '@/i18n/font';
 import { colors, fonts, radius } from '@/theme';
 import { AppText } from './AppText';
 
-type Props = TextInputProps & { label: string; prefix?: string; hint?: string };
+type Props = TextInputProps & {
+  label: string;
+  prefix?: string;
+  hint?: string;
+  /** Text on the right of the label (e.g. a "0/40" counter). */
+  labelRight?: string;
+  /** 'sm' = 44 px field for dense forms. */
+  size?: 'md' | 'sm';
+};
 
-export const Input = ({ label, prefix, hint, style, onFocus, onBlur, ...rest }: Props) => {
+export const Input = ({ label, prefix, hint, labelRight, size = 'md', style, onFocus, onBlur, ...rest }: Props) => {
   const [focused, setFocused] = useState(false);
+  const sm = size === 'sm';
+  const fontFamily = useFontFamily(fonts.medium);
   return (
-    <View style={styles.wrap}>
-      <AppText variant="overline" color="muted">
-        {label}
-      </AppText>
-      <View style={[styles.field, focused && styles.focused]}>
+    <View style={[styles.wrap, sm && styles.wrapSm]}>
+      <View style={styles.labelRow}>
+        <AppText variant="overline" color="muted" style={{ flex: 1 }}>
+          {label}
+        </AppText>
+        {labelRight ? (
+          <AppText variant="micro" color="faint" style={{ letterSpacing: 0 }}>
+            {labelRight}
+          </AppText>
+        ) : null}
+      </View>
+      <View style={[styles.field, sm && styles.fieldSm, focused && styles.focused]}>
         {prefix ? (
           <AppText variant="body" color="textSecondary" style={styles.prefix}>
             {prefix}
@@ -31,7 +49,7 @@ export const Input = ({ label, prefix, hint, style, onFocus, onBlur, ...rest }: 
             setFocused(false);
             onBlur?.(e);
           }}
-          style={[styles.input, style]}
+          style={[styles.input, { fontFamily }, sm && styles.inputSm, style]}
         />
       </View>
       {hint ? (
@@ -45,6 +63,10 @@ export const Input = ({ label, prefix, hint, style, onFocus, onBlur, ...rest }: 
 
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
+  wrapSm: { gap: 6 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fieldSm: { height: 44, borderRadius: radius.md, paddingHorizontal: 14 },
+  inputSm: { fontSize: 14 },
   field: {
     height: 52,
     borderRadius: radius.lg - 2,

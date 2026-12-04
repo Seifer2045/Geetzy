@@ -99,12 +99,16 @@ export const Segmented = <T extends string>({
   options,
   value,
   onChange,
+  size = 'md',
 }: {
-  options: { value: T; label: string; icon?: IconName }[];
+  /** count = a small number badge after the label (e.g. "Archived 3"); hidden when undefined. */
+  options: { value: T; label: string; icon?: IconName; count?: number }[];
   value: T;
   onChange: (v: T) => void;
+  /** 'sm' = slim pill (e.g. the "For me | Someone else" switch). */
+  size?: 'md' | 'sm';
 }) => (
-  <View style={styles.segment}>
+  <View style={[styles.segment, size === 'sm' && styles.segmentSm]}>
     {options.map((o) => {
       const on = o.value === value;
       const inner = (
@@ -113,11 +117,22 @@ export const Segmented = <T extends string>({
           <AppText variant="label" style={{ color: on ? colors.text : colors.textSecondary }}>
             {o.label}
           </AppText>
+          {o.count !== undefined ? (
+            <View style={[styles.segCount, { backgroundColor: on ? 'rgba(255,255,255,0.22)' : colors.glassStrong }]}>
+              <AppText variant="micro" style={{ color: on ? colors.text : colors.muted }}>
+                {o.count > 99 ? '99+' : o.count}
+              </AppText>
+            </View>
+          ) : null}
         </View>
       );
       return (
         <PressableScale key={o.value} style={{ flex: 1 }} onPress={() => onChange(o.value)} haptic="selection" accessibilityRole="tab" accessibilityState={{ selected: on }}>
-          {on ? <GradientFill style={styles.segItem}>{inner}</GradientFill> : <View style={styles.segItem}>{inner}</View>}
+          {on ? (
+            <GradientFill style={[styles.segItem, size === 'sm' && styles.segItemSm]}>{inner}</GradientFill>
+          ) : (
+            <View style={[styles.segItem, size === 'sm' && styles.segItemSm]}>{inner}</View>
+          )}
         </PressableScale>
       );
     })}
@@ -170,7 +185,16 @@ export const SectionHeader = ({ title, action, onAction }: { title: string; acti
 );
 
 // ---------------------------------------------------------------- Badge
-export const Badge = ({ label, tone = 'dark' }: { label: string; tone?: 'dark' | 'gold' | 'success' | 'brand' | 'light' | 'pink' | 'muted' }) => {
+export const Badge = ({
+  label,
+  tone = 'dark',
+  icon,
+}: {
+  label: string;
+  tone?: 'dark' | 'gold' | 'success' | 'brand' | 'light' | 'pink' | 'muted';
+  /** Small icon before the label (we never put emoji in badges). */
+  icon?: IconName;
+}) => {
   const bg: Record<string, string> = {
     dark: 'rgba(0,0,0,0.35)',
     gold: colors.gold,
@@ -181,10 +205,14 @@ export const Badge = ({ label, tone = 'dark' }: { label: string; tone?: 'dark' |
     brand: 'transparent',
   };
   const fg: Record<string, string> = { gold: colors.goldInk, success: colors.successInk, light: colors.ink, muted: '#14101F' };
+  const ink = fg[tone] ?? colors.text;
   const text = (
-    <AppText variant="micro" style={{ color: fg[tone] ?? colors.text, letterSpacing: 0.6 }}>
-      {label}
-    </AppText>
+    <View style={styles.badgeRow}>
+      {icon ? <Icon name={icon} size={10} color={ink} strokeWidth={2.4} /> : null}
+      <AppText variant="micro" style={{ color: ink, letterSpacing: 0.6 }}>
+        {label}
+      </AppText>
+    </View>
   );
   return tone === 'brand' ? <GradientFill style={styles.badge}>{text}</GradientFill> : <View style={[styles.badge, { backgroundColor: bg[tone] }]}>{text}</View>;
 };
@@ -236,9 +264,13 @@ const styles = StyleSheet.create({
   segment: { flexDirection: 'row', padding: 4, borderRadius: 14, backgroundColor: colors.glassSoft, borderWidth: 1, borderColor: colors.border },
   segItem: { borderRadius: 11, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
   segInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  segCount: { minWidth: 20, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  segmentSm: { padding: 3, borderRadius: radius.pill },
+  segItemSm: { paddingVertical: 7, borderRadius: radius.pill },
   iconBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.border },
   section: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: screenPadding },
   badge: { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 3, alignSelf: 'flex-start', overflow: 'hidden' },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   toggle: { width: 44, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.15)', padding: 3, overflow: 'hidden' },
   knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.text },
 });

@@ -2,6 +2,7 @@ import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { getSupabase } from '@/auth/supabase';
 import { env } from '@/config/env';
+import { getT } from '@/i18n';
 
 const BUCKET = 'gift-uploads';
 // 2048 px: a 9:16 crop of a portrait photo still has more than 1080 px across, so the HD video stays sharp.
@@ -35,14 +36,14 @@ const shrinkPhoto = async (uri: string): Promise<string> => {
 const currentUserId = async (): Promise<string> => {
   const { data } = await getSupabase().auth.getSession();
   const id = data.session?.user.id;
-  if (!id) throw new Error('Please sign in again.');
+  if (!id) throw new Error(getT().errors.signInAgain);
   return id;
 };
 
 const uploadFile = async (localUri: string, path: string, contentType: string) => {
   const bytes = await new File(localUri).arrayBuffer();
   const { error } = await getSupabase().storage.from(BUCKET).upload(path, bytes, { contentType, upsert: false });
-  if (error) throw new Error(`Upload failed: ${error.message}`);
+  if (error) throw new Error(getT().errors.uploadFailed(error.message));
   return path;
 };
 

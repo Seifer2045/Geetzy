@@ -2,79 +2,146 @@ import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Template } from '@/api/types';
-import { colors, gradients, radius } from '@/theme';
-import { formatCount, formatPrice } from '@/utils/format';
+import { useT } from '@/i18n';
+import { colors, radius, spacing } from '@/theme';
 import { AppText } from './AppText';
-import { PlayGlyph } from './Icon';
+import { Icon, PlayGlyph } from './Icon';
+import { PreviewMedia } from './PreviewMedia';
 import { PressableScale } from './PressableScale';
+import { Badge } from './primitives';
+import { tagIcon } from '@/constants/catalog';
 
-const STYLE_LABEL = { bollywood: 'Bollywood', retro: 'Retro', genz: 'Gen Z' } as const;
+/** Previews are 9:16 phone videos: the card shows the whole frame, nothing cropped. */
+export const TEMPLATE_ASPECT = 16 / 9;
+/** Name + details under the media (fixed, so grids can work out row heights). */
+export const TEMPLATE_CARD_INFO_H = 46;
 
 type Props = {
   template: Template;
   width: number;
-  height: number;
+  /** Media height. Default: the full 9:16 frame. */
+  height?: number;
   onPress?: (t: Template) => void;
-  showPrice?: boolean;
   selected?: boolean;
+  /** Play the preview silently in the card (only one grid row at a time, see useAutoplayRows). */
+  playing?: boolean;
 };
 
-export const TemplateCard = memo(({ template, width, height, onPress, showPrice = true, selected }: Props) => (
-  <PressableScale
-    onPress={() => onPress?.(template)}
-    accessibilityRole="button"
-    accessibilityLabel={`${template.name} template, ${formatPrice(template.price)}`}
-    style={[{ width, height }, styles.card, selected && styles.selected]}
-  >
-    <LinearGradient colors={template.colors} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-    <View style={styles.shine} />
-    <LinearGradient colors={gradients.thumbShade} start={{ x: 0, y: 0.45 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-    <View style={styles.top}>
-      <View style={styles.badge}>
-        <AppText variant="micro">{STYLE_LABEL[template.style]}</AppText>
-      </View>
-      {showPrice ? (
-        <View style={styles.price}>
-          <AppText variant="micro" style={{ color: colors.goldInk }}>
-            {formatPrice(template.price)}
-          </AppText>
+export const TemplateCard = memo(({ template, width, height, onPress, selected, playing = false }: Props) => {
+  const t = useT();
+  const mediaH = height ?? Math.round(width * TEMPLATE_ASPECT);
+  const video = template.previewType !== 'image' ? template.previewUrl : null;
+  const live = playing && !!video;
+  const photos = template.photosMin === template.photosMax ? `${template.photosMax}` : `${template.photosMin}–${template.photosMax}`;
+  const tag = template.tag;
+
+  return (
+    <PressableScale
+      onPress={() => onPress?.(template)}
+      accessibilityRole="button"
+      accessibilityLabel={t.components.templateCard.a11y(template.name)}
+      style={{ width }}
+    >
+      <View style={[styles.media, { height: mediaH }, selected && styles.selected]}>
+        <PreviewMedia
+          colors={template.colors}
+          posterUri={template.thumbUrl ?? (template.previewType === 'image' ? template.previewUrl : null)}
+          videoUri={video}
+          playing={playing}
+        />
+        {/* soft shade only where the badges sit, so the preview itself stays clear */}
+        <LinearGradient colors={SHADE_BOTTOM} style={styles.shadeBottom} pointerEvents="none" />
+
+        {/* the admin's tag for this template on the Home list (Trending, New, …) */}
+        {tag ? (
+          <View style={styles.tag} pointerEvents="none">
+            <Badge label={tag.name.toUpperCase()} icon={tagIcon(tag)} tone={tag.tone} />
+          </View>
+        ) : null}
+
+        {!live ? (
+          <View style={styles.playWrap} pointerEvents="none">
+            <View style={styles.play}>
+              <PlayGlyph size={16} />
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.bottom}>
+          <View style={styles.glassPill}>
+            {live ? <View style={styles.liveDot} /> : <Icon name="clock" size={11} />}
+            <AppText variant="micro">{`0:${String(template.durationSec).padStart(2, '0')}`}</AppText>
+          </View>
+          {template.trending && !tag ? (
+            <View style={styles.glassPill}>
+              <Icon name="bolt" size={11} color={colors.gold} />
+              <AppText variant="micro">{t.components.templateCard.hot}</AppText>
+            </View>
+          ) : null}
         </View>
-      ) : null}
-    </View>
-    <View style={styles.play}>
-      <PlayGlyph size={16} />
-    </View>
-    <View>
-      <AppText variant="label" style={{ fontSize: 15 }} numberOfLines={1}>
-        {template.name}
-      </AppText>
-      <AppText variant="caption" style={{ opacity: 0.75 }}>
-        {`0:${template.durationSec} · ${formatCount(template.madeCount)} made`}
-      </AppText>
-    </View>
-  </PressableScale>
-));
+      </View>
+
+      <View style={styles.info}>
+        <AppText variant="label" style={styles.name} numberOfLines={1}>
+          {template.name}
+        </AppText>
+        <AppText variant="caption" color="muted" numberOfLines={1} style={styles.meta}>
+          {t.components.templateCard.meta(photos)}
+        </AppText>
+      </View>
+    </PressableScale>
+  );
+});
 TemplateCard.displayName = 'TemplateCard';
 
+const SHADE_BOTTOM = ['rgba(0,0,0,0)', 'rgba(0,0,0,0.5)'] as const;
+
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.xl, overflow: 'hidden', padding: 12, justifyContent: 'space-between' },
+  media: {
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
   selected: { borderWidth: 2, borderColor: colors.text },
-  shine: { position: 'absolute', width: 140, height: 140, borderRadius: 70, top: -60, right: -40, backgroundColor: 'rgba(255,255,255,0.18)' },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  badge: { backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
-  price: { backgroundColor: colors.gold, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 3 },
-  play: {
+  shadeBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 64 },
+  tag: {
     position: 'absolute',
-    alignSelf: 'center',
-    top: '42%',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    top: 10,
+    left: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  bottom: { position: 'absolute', bottom: 10, left: 10, right: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  glassPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(10,10,15,0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    borderRadius: radius.sm,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.pink },
+  playWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  play: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(10,10,15,0.45)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingLeft: 2,
   },
+  info: { height: TEMPLATE_CARD_INFO_H, paddingTop: spacing.sm, paddingHorizontal: 2 },
+  name: { fontSize: 14, lineHeight: 19 },
+  meta: { fontSize: 11, lineHeight: 15, marginTop: 1 },
 });

@@ -1,4 +1,8 @@
-import type { Category, CreateGiftInput, Gift, GiftStatus, LibraryItem, SongDraft, SongDraftInput, Template, TemplateQuery } from './types';
+import type { AppLanguage } from '@/store/settings';
+import type {
+  AppNotification, Category, CreateGiftInput, DateKind, DeviceInput, Gift, GiftStatus, LibraryItem, Me, MyDate, NotificationBox, NotificationsPage, OnboardingInput, UpdateMeInput,
+  Offer, Popup, Rewards, ScratchResult, SongDraft, SongDraftInput, Template, TemplateQuery, TemplateTag, Voucher,
+} from './types';
 import { OCCASIONS } from '@/constants/catalog';
 import { libraryItems, templates } from './mockData';
 
@@ -11,6 +15,68 @@ type StoredGift = Omit<Gift, 'status' | 'progress'> & { startedAt: number; paid:
 const gifts = new Map<string, StoredGift>();
 let giftSeq = 2000;
 const madeDrafts = new Set<string>();
+const myDates: Partial<Record<DateKind, MyDate>> = {};
+
+// ───────────── notifications (mock): a small inbox, three pop-ups, vouchers won on the scratch card
+const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+/** Soft-deleted inbox rows (Undo clears them), like `notifications.deleted_at` on the server. */
+const deletedNotes = new Set<string>();
+const inbox: AppNotification[] = [
+  {
+    id: 'N-3', kind: 'admin', title: 'Diwali templates are live', body: 'Festive songs with your photos. Make one for the family.',
+    imageUrl: 'https://images.unsplash.com/photo-1605810230434-7631ac76ec81?w=900&h=450&fit=crop', route: '/create/templates',
+    giftId: null, read: false, createdAt: ago(35),
+  },
+  {
+    id: 'N-2', kind: 'video_failed', title: 'We could not make Aman\u2019s song video', body: 'Something went wrong. You were not charged. Tap to try again.',
+    imageUrl: null, route: '/library', giftId: null, read: true, createdAt: ago(60 * 26),
+  },
+  {
+    id: 'N-1', kind: 'admin', title: 'Welcome to Geetzy', body: 'Pick a template, add 3 photos and we make the song.',
+    imageUrl: null, route: '/', giftId: null, read: true, createdAt: ago(60 * 24 * 4),
+  },
+];
+const readyNotified = new Set<string>();
+let pushEnabled = true;
+let appLanguage: AppLanguage = 'en';
+// Onboarding: mock mode starts not onboarded, so the screen shows after login (until the JS reloads).
+let myName = 'Rahul Sharma';
+let birthDate: string | null = null;
+let onboarded = false;
+const closedPopups = new Set<string>();
+const scratched = new Map<string, ScratchResult>();
+const vouchers: Voucher[] = [];
+const usedVouchers = new Set<string>();
+const freeVideos = 0;
+const popups: Popup[] = [
+  {
+    id: 'P-scratch', type: 'scratch', title: 'A gift from Geetzy', body: 'Scratch to see what you won.', imageUrl: null,
+    ctaLabel: 'Use it now', ctaRoute: '/create/templates', endsAt: null, force: false, storeUrl: null, minVersion: null,
+    scratch: { state: 'new', reward: null, prizeHint: '20% off your next video' },
+  },
+  {
+    id: 'P-info', type: 'info', title: 'Festive templates are live',
+    body: 'Diwali, Holi and Karva Chauth designs with festive songs. Make one for your family.',
+    imageUrl: 'https://images.unsplash.com/photo-1605810230434-7631ac76ec81?w=800&h=500&fit=crop', ctaLabel: 'Explore templates',
+    ctaRoute: '/explore', endsAt: null, force: false, storeUrl: null, minVersion: null, scratch: null,
+  },
+  {
+    id: 'P-update', type: 'update', title: 'A better Geetzy is here', body: 'Faster video making, new templates and fixes. Update to keep things smooth.',
+    imageUrl: null, ctaLabel: null, ctaRoute: null, endsAt: null, force: false,
+    storeUrl: 'https://play.google.com/store/apps/details?id=com.geetzy.app', minVersion: '9.0.0', scratch: null,
+  },
+];
+
+/** Same rule as the server: the price drops to the highest tier at or below the voucher price. */
+const voucherPrice = (price: number): Offer | null => {
+  const v = vouchers.find((x) => !usedVouchers.has(x.id));
+  if (!v || price <= 0) return null;
+  const tiers = [29, 39, 49, 99];
+  const target = v.percentOff ? Math.round((price * (100 - v.percentOff)) / 100) : Math.max(0, price - (v.amountOff ?? 0));
+  const under = tiers.filter((t) => t <= target);
+  const p = target <= 0 ? 0 : (under[under.length - 1] ?? tiers[0]!);
+  return p < price ? { price: p, originalPrice: price, label: v.label, rewardId: v.id, expiresAt: v.expiresAt } : null;
+};
 
 const statusFor = (p: number): GiftStatus => {
   if (p < 0.08) return 'queued';
@@ -23,7 +89,18 @@ const statusFor = (p: number): GiftStatus => {
 const materialize = (g: StoredGift): Gift => {
   const progress = Math.min(1, (Date.now() - g.startedAt) / JOB_MS);
   const status: GiftStatus = g.paid ? 'paid' : statusFor(progress);
-  return { ...g, progress, status, previewUrl: progress >= 1 ? 'mock://preview' : null, hdUrl: g.paid ? 'mock://hd' : null };
+  if (status === 'preview_ready' && !readyNotified.has(g.id)) {
+    readyNotified.add(g.id);
+    inbox.unshift({
+      id: `N-${g.id}`, kind: 'video_ready', title: g.forSelf ? 'Your song video is ready' : `${g.recipientName}\u2019s song video is ready`,
+      body: g.forSelf ? 'Tap to watch it and save it in HD.' : `Watch it now and send it to ${g.recipientName}.`, imageUrl: null,
+      route: `/create/preview?giftId=${g.id}`, giftId: g.id, read: false, createdAt: new Date().toISOString(),
+    });
+  }
+  return {
+    ...g, progress, status, previewUrl: progress >= 1 ? 'mock://preview' : null, hdUrl: g.paid ? 'mock://hd' : null,
+    offer: status === 'preview_ready' ? voucherPrice(g.price) : null,
+  };
 };
 
 const findTemplate = (id: string) => templates.find((t) => t.id === id);
@@ -48,6 +125,18 @@ export const mockApi = {
     }));
   },
 
+  /** Home grid: the trending mock templates, tagged like the admin would. */
+  async home(): Promise<Template[]> {
+    await delay(300);
+    const TAGS: TemplateTag[] = [
+      { name: 'Trending', tone: 'gold' },
+      { name: 'New', tone: 'success' },
+      { name: 'Amazing', tone: 'brand' },
+      { name: 'Retro', tone: 'pink' },
+    ];
+    return templates.filter((t) => t.trending).map((t, i) => ({ ...t, tag: TAGS[i % (TAGS.length + 1)] ?? null }));
+  },
+
   async getTemplate(id: string): Promise<Template> {
     await delay(250);
     const t = findTemplate(id);
@@ -66,7 +155,8 @@ export const mockApi = {
       templateName: t.name,
       occasion: t.occasion,
       recipientName: input.recipientName,
-      senderName: input.senderName,
+      senderName: input.forSelf ? '' : input.senderName,
+      forSelf: Boolean(input.forSelf),
       createdAt: new Date().toISOString(),
       colors: t.colors,
       price: t.price,
@@ -76,6 +166,9 @@ export const mockApi = {
       paid: false,
     };
     gifts.set(id, stored);
+    if (input.forSelf && input.saveMyDate && t.needsBirthday && input.birthDay && input.birthMonth) {
+      myDates[t.dateKind ?? 'birthday'] = { day: input.birthDay, month: input.birthMonth, year: input.birthYear ?? null };
+    }
     return materialize(stored);
   },
 
@@ -113,6 +206,119 @@ export const mockApi = {
     return materialize(g);
   },
 
+  async getMe(): Promise<Me> {
+    await delay(150);
+    const dates = { ...myDates };
+    if (birthDate && !dates.birthday) {
+      const [y, m, d] = birthDate.split('-').map(Number);
+      dates.birthday = { day: d ?? 1, month: m ?? 1, year: y ?? null };
+    }
+    return { name: myName, myDates: dates, pushEnabled, appLanguage, onboarded, birthDate };
+  },
+
+  async updateMe(patch: UpdateMeInput): Promise<Me> {
+    await delay(200);
+    if (patch.pushEnabled !== undefined) pushEnabled = patch.pushEnabled;
+    if (patch.appLanguage !== undefined) appLanguage = patch.appLanguage;
+    return mockApi.getMe();
+  },
+
+  async completeOnboarding(input: OnboardingInput): Promise<Me> {
+    await delay(400);
+    myName = input.name.trim().replace(/\s+/g, ' ');
+    birthDate = input.birthDate;
+    appLanguage = input.appLanguage;
+    onboarded = true;
+    return mockApi.getMe();
+  },
+
+  async registerDevice(_input: DeviceInput): Promise<{ ok: boolean }> {
+    return { ok: true };
+  },
+
+  async unregisterDevice(_token: string): Promise<{ ok: boolean }> {
+    return { ok: true };
+  },
+
+  async listNotifications(box: NotificationBox = 'inbox', _before?: string): Promise<NotificationsPage> {
+    await delay(300);
+    gifts.forEach((g) => materialize(g)); // adds "video ready" rows for finished mock gifts
+    const live = inbox.filter((n) => !deletedNotes.has(n.id));
+    const inInbox = live.filter((n) => !n.archived);
+    const archived = live.filter((n) => n.archived);
+    return {
+      items: (box === 'inbox' ? inInbox : archived).map((n) => ({ ...n })),
+      unreadCount: inInbox.filter((n) => !n.read).length,
+      archivedCount: archived.length,
+    };
+  },
+
+  async archiveNotifications(ids: string[], archived = true): Promise<{ ok: boolean }> {
+    await delay(150);
+    inbox.forEach((n) => {
+      if (!ids.includes(n.id)) return;
+      n.archived = archived;
+      if (archived) n.read = true;
+    });
+    return { ok: true };
+  },
+
+  async deleteNotifications(ids: string[]): Promise<{ ok: boolean }> {
+    await delay(150);
+    ids.forEach((id) => deletedNotes.add(id));
+    return { ok: true };
+  },
+
+  async restoreNotifications(ids: string[]): Promise<{ ok: boolean }> {
+    await delay(150);
+    ids.forEach((id) => deletedNotes.delete(id));
+    return { ok: true };
+  },
+
+  async markNotificationsRead(ids: string[] | 'all'): Promise<{ ok: boolean }> {
+    await delay(120);
+    inbox.forEach((n) => {
+      if (ids === 'all' ? !n.archived : ids.includes(n.id)) n.read = true;
+    });
+    return { ok: true };
+  },
+
+  async listPopups(_appVersion: string | null): Promise<Popup[]> {
+    await delay(400);
+    return popups
+      .filter((p) => !closedPopups.has(p.id))
+      .map((p): Popup => {
+        const res = scratched.get(p.id);
+        return p.scratch && res ? { ...p, scratch: { ...p.scratch, state: res.won ? 'won' : 'lost', reward: res.reward } } : p;
+      });
+  },
+
+  async popupSeen(_id: string): Promise<{ ok: boolean }> {
+    return { ok: true };
+  },
+
+  async closePopup(id: string): Promise<{ ok: boolean }> {
+    closedPopups.add(id);
+    return { ok: true };
+  },
+
+  /** Mock: always wins 20% off (the server decides with the admin's win chance). Same answer every time. */
+  async scratch(id: string): Promise<ScratchResult> {
+    await delay(500);
+    const done = scratched.get(id);
+    if (done) return done;
+    const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const res: ScratchResult = { won: true, reward: { kind: 'discount', percentOff: 20, amountOff: null, expiresAt } };
+    vouchers.push({ id: `V-${id}`, label: '20% off', percentOff: 20, amountOff: null, expiresAt });
+    scratched.set(id, res);
+    return res;
+  },
+
+  async getRewards(): Promise<Rewards> {
+    await delay(200);
+    return { freeVideos, unlimitedUntil: null, vouchers: vouchers.filter((v) => !usedVouchers.has(v.id)) };
+  },
+
   async deleteAccount(): Promise<{ ok: boolean }> {
     await delay(400);
     return { ok: true };
@@ -122,7 +328,11 @@ export const mockApi = {
   async verifyPayment(giftId: string): Promise<Gift> {
     await delay(900);
     const g = gifts.get(giftId);
-    if (g) g.paid = true;
+    if (g) {
+      const offer = voucherPrice(g.price);
+      if (offer) usedVouchers.add(offer.rewardId);
+      g.paid = true;
+    }
     return mockApi.getGift(giftId);
   },
 
@@ -133,8 +343,12 @@ export const mockApi = {
       return {
         id: `LIB-${g.id}`,
         kind: 'video',
-        title: `For ${g.recipientName}`,
+        title: g.forSelf ? 'For me' : `For ${g.recipientName}`,
         subtitle: `${g.occasion[0]!.toUpperCase()}${g.occasion.slice(1)} · ${g.templateName}`,
+        forSelf: Boolean(g.forSelf),
+        recipientName: g.recipientName,
+        occasion: g.occasion,
+        templateName: g.templateName,
         status: g.status === 'paid' ? 'hd' : g.status === 'preview_ready' ? 'preview' : 'making',
         progress: g.progress,
         colors: g.colors,

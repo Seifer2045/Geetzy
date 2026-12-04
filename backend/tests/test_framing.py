@@ -6,8 +6,8 @@ from PIL import Image, ImageDraw
 
 from app.services import photo_prep, render_body
 from app.video import framing
-from app.video import json2video as j2v
-from app.video import movie_template as mt
+from app.video import shotstack as ss
+from app.video import shotstack_template as st
 from tests.samples import EXAMPLE
 
 NINE_SIXTEEN = (1080, 1920)
@@ -97,45 +97,40 @@ def test_plain_jpeg_is_a_clean_upright_copy():
 
 # ------------------------------------------------------------------ frames the renderer will use
 def test_photo_frames_match_what_the_renderer_asks_for():
-    movie = EXAMPLE
-    frames = mt.photo_frames(movie, n_photos=3)
-    assert set(frames) == {1, 2, 3}
-    for sizes in frames.values():
-        assert all(w > 0 and h > 0 for w, h in sizes)
-    box = movie["scenes"][1]["elements"][0]["box"]
-    assert (round(box[2] * 1080), round(box[3] * 1920)) in frames[1]
+    frames = st.photo_frames(EXAMPLE, n_photos=3)
+    assert frames == {1: {(907, 960)}, 2: {(907, 960)}, 3: {(907, 960)}}
 
 
-def test_photos_beyond_the_count_and_non_cover_fits_get_no_frame():
-    m = {"scenes": [{"duration": 3, "elements": [
-        {"type": "image", "src": "{{photo_1}}", "box": [0, 0, 1, 1]},
-        {"type": "image", "src": "{{photo_2}}", "box": [0, 0, 1, 1], "fit": "contain"},
-        {"type": "image", "src": "{{photo_4}}", "box": [0, 0, 1, 1]},
-    ]}]}
-    assert mt.photo_frames(m, n_photos=3) == {1: {(1080, 1920)}}
+def test_reused_photos_and_non_cover_fits():
+    m = {"timeline": {"tracks": [{"clips": [
+        {"asset": {"type": "image", "src": "{{photo_1}}"}, "start": 0, "length": 3},
+        {"asset": {"type": "image", "src": "{{photo_2}}"}, "start": 3, "length": 3, "fit": "contain"},
+        {"asset": {"type": "image", "src": "{{photo_4}}"}, "start": 6, "length": 3, "fit": "cover", "width": 500, "height": 500},
+    ]}]}}
+    # photo 4 of a 3-photo gift is photo 1 again; "contain" shows the whole photo, so it needs no cut
+    assert st.photo_frames(m, n_photos=3) == {1: {(1080, 1920), (500, 500)}}
 
 
 def test_renderer_uses_the_cut_for_its_frame_and_never_pans_user_photos():
-    movie = EXAMPLE
-    frame = next(iter(mt.photo_frames(movie, n_photos=3)[1]))
+    frame = next(iter(st.photo_frames(EXAMPLE, n_photos=3)[1]))
     key = f"1:{frame[0]}x{frame[1]}"
-    ctx = mt.RenderContext(kind="preview", photo_urls=["https://p/1", "https://p/2", "https://p/3"], audio_url=None,
+    ctx = st.RenderContext(kind="preview", photo_urls=["https://p/1", "https://p/2", "https://p/3"], audio_url=None,
                            values={"name": "Priya"}, photo_variants={key: "https://cut/1.jpg"})
-    body = mt.render_template(movie, ctx)
-    images = [e for s in body["scenes"] for e in s["elements"] if e["type"] == "image"]
-    assert any(e["src"] == "https://cut/1.jpg" for e in images)
-    assert any(e["src"] == "https://p/2" for e in images)  # no cut for photo 2: plain url
-    assert all("pan" not in e and e.get("zoom") for e in images)
+    body = st.render(EXAMPLE, ctx)
+    images = [c for t in body["timeline"]["tracks"] for c in t["clips"] if c["asset"]["type"] == "image"]
+    srcs = [c["asset"]["src"] for c in images]
+    assert "https://cut/1.jpg" in srcs and "https://p/2" in srcs  # no cut for photo 2: plain url
+    assert not any(str(c.get("effect", "")).startswith("slide") for c in images)
 
 
 def test_builtin_design_uses_cuts_and_no_pan():
     base = dict(kind="preview", occasion="birthday", style="bollywood", recipient_name="Priya", sender_name="Rahul",
                 photo_urls=["https://p/1", "https://p/2"], duration_sec=15)
-    key = "1:1080x1920"
-    movie = j2v.build_movie(j2v.MovieInput(**base, photo_variants={key: "https://cut/1.jpg"}), webhook_url="https://w", client_data={})
-    photos = [e for s in movie["scenes"] for e in s["elements"] if e["type"] == "image"]
-    assert photos[0]["src"] == "https://cut/1.jpg" and photos[1]["src"] == "https://p/2"
-    assert all("pan" not in p for p in photos)
+    movie = ss.build_movie(ss.MovieInput(**base, photo_variants={"1:1080x1920": "https://cut/1.jpg"}))
+    photos = sorted((c for t in movie["timeline"]["tracks"] for c in t["clips"] if c["asset"]["type"] == "image"),
+                    key=lambda c: c["start"])
+    assert photos[0]["asset"]["src"] == "https://cut/1.jpg" and photos[1]["asset"]["src"] == "https://p/2"
+    assert all(not str(p.get("effect", "")).startswith("slide") for p in photos)
 
 
 def test_render_body_frames_follow_the_same_choice_as_the_render():

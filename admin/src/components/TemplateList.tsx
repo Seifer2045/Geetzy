@@ -18,7 +18,7 @@ export async function TemplateList({
   if (selected) {
     const { data, error } = await db()
       .from('templates')
-      .select('id,name,orientation,photos_min,photos_max,is_active,trending,made_count,thumb_path,song_mode,status,price_tiers(price_inr)')
+      .select('id,name,orientation,photos_min,photos_max,is_active,trending,made_count,thumb_path,song_mode,status,custom_price_inr,price_tiers(price_inr)')
       .eq('category_id', selected.id)
       .order('sort_order')
       .limit(200);
@@ -28,7 +28,7 @@ export async function TemplateList({
       return {
         id: t.id, name: t.name, orientation: t.orientation, photos_min: t.photos_min, photos_max: t.photos_max,
         is_active: t.is_active, trending: t.trending, made_count: t.made_count, song_mode: t.song_mode,
-        price: tier?.price_inr ?? 0, thumb: templateMediaUrl(t.thumb_path), status: t.status,
+        price: (t.custom_price_inr as number | null) ?? tier?.price_inr ?? 0, thumb: templateMediaUrl(t.thumb_path), status: t.status,
       };
     });
   }

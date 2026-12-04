@@ -6,6 +6,7 @@ import { colors } from '@/theme';
 const ICONS = {
   back: <Path d="M15 18l-6-6 6-6" />,
   chevronRight: <Path d="M9 18l6-6-6-6" />,
+  chevronDown: <Path d="M6 9l6 6 6-6" />,
   arrowRight: <Path d="M5 12h14M13 6l6 6-6 6" />,
   close: <Path d="M7 7l10 10M17 7L7 17" />,
   plus: <Path d="M12 5v14M5 12h14" />,
@@ -72,6 +73,7 @@ const ICONS = {
   sparkle: <Path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z" />,
   star: <Path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />,
   bolt: <Path d="M13 2L4 14h7l-1 8 9-12h-7z" />,
+  flame: <Path d="M12 12c2-2.96 0-7-1-8 0 3.04-1.77 4.74-3 6-1.23 1.26-2 3.24-2 5a6 6 0 1 0 12 0c0-1.53-1.06-3.94-2-5-1.79 3-2.79 3-4 2z" />,
   cassette: (
     <>
       <Rect x="3" y="6" width="18" height="12" rx="2" />
@@ -117,9 +119,22 @@ const ICONS = {
       <Path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" />
     </>
   ),
+  file: <Path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4" />,
+  info: (
+    <>
+      <Circle cx="12" cy="12" r="9" />
+      <Path d="M12 11v5M12 7.8h.01" />
+    </>
+  ),
+  warning: <Path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01" />,
+  alertCircle: (
+    <>
+      <Circle cx="12" cy="12" r="9" />
+      <Path d="M12 7.5v5M12 16.2h.01" />
+    </>
+  ),
   shield: <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />,
   logout: <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
-  trash: <Path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />,
   copy: (
     <>
       <Rect x="9" y="9" width="12" height="12" rx="2" />
@@ -133,6 +148,16 @@ const ICONS = {
     </>
   ),
   volume: <Path d="M11 5L6 9H2v6h4l5 4zM19 9a5 5 0 0 1 0 6" />,
+  archive: (
+    <>
+      <Rect x="2" y="3" width="20" height="5" rx="1" />
+      <Path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4" />
+    </>
+  ),
+  trash: <Path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6" />,
+  inbox: (
+    <Path d="M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+  ),
   film: (
     <>
       <Rect x="2" y="6" width="20" height="12" rx="2" />

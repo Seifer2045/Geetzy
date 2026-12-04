@@ -33,11 +33,17 @@ function Row({ item }: { item: Item }) {
   );
 }
 
-/** Drag-and-drop list. Saves the new order (array of ids) with ONE server action call when you drop. */
+/** Drag-and-drop list. Saves the new order (array of ids) with ONE server action call when you drop.
+ *  Only the ORDER (ids) is kept here; rows are always drawn from the latest `items`, so a row that changes (a new tag)
+ *  shows at once. `onOrderChange` reports the order shown (after a drop, or back after a failed save). */
 export function SortableList({
-  items, onSave,
-}: { items: Item[]; onSave: (ids: string[]) => Promise<{ ok?: boolean; error?: string }> }) {
-  const [order, setOrder] = useState(items);
+  items, onSave, onOrderChange,
+}: {
+  items: Item[];
+  onSave: (ids: string[]) => Promise<{ ok?: boolean; error?: string }>;
+  onOrderChange?: (ids: string[]) => void;
+}) {
+  const [order, setOrder] = useState(() => items.map((i) => i.id));
   const [msg, setMsg] = useState('');
   const [pending, start] = useTransition();
   const sensors = useSensors(
@@ -45,25 +51,31 @@ export function SortableList({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  // keep in sync when the server sends new data (after add / edit)
+  // keep in sync when the server sends a different list (after add / remove)
   const key = items.map((i) => i.id).join(',');
   const [lastKey, setLastKey] = useState(key);
   if (key !== lastKey) {
     setLastKey(key);
-    setOrder(items);
+    setOrder(items.map((i) => i.id));
   }
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const rows = order.map((id) => byId.get(id)).filter((i): i is Item => !!i);
 
   function onDragEnd(e: DragEndEvent) {
     const { active, over } = e;
     if (!over || active.id === over.id) return;
-    const from = order.findIndex((i) => i.id === active.id);
-    const to = order.findIndex((i) => i.id === over.id);
-    const next = arrayMove(order, from, to);
+    const before = order;
+    const next = arrayMove(order, order.indexOf(String(active.id)), order.indexOf(String(over.id)));
     setOrder(next);
+    onOrderChange?.(next);
     setMsg('Saving…');
     start(async () => {
-      const res = await onSave(next.map((i) => i.id));
-      if (res.error) { setOrder(order); setMsg(res.error); } else setMsg('Order saved ✓');
+      const res = await onSave(next);
+      if (res.error) {
+        setOrder(before);
+        onOrderChange?.(before);
+        setMsg(res.error);
+      } else setMsg('Order saved ✓');
     });
   }
 
@@ -71,9 +83,9 @@ export function SortableList({
     <div>
       <p className="mb-2 h-4 text-xs text-ink-muted" aria-live="polite">{pending ? 'Saving…' : msg}</p>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext items={order.map((i) => i.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext items={order} strategy={verticalListSortingStrategy}>
           <ul className="space-y-2">
-            {order.map((i) => <Row key={i.id} item={i} />)}
+            {rows.map((i) => <Row key={i.id} item={i} />)}
           </ul>
         </SortableContext>
       </DndContext>

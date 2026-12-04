@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
 import { useCategories } from '@/api/hooks';
 import type { IconName } from '@/components/Icon';
-import { categoryIcon, OCCASIONS } from '@/constants/catalog';
+import { categoryIcon, categoryName, OCCASIONS } from '@/constants/catalog';
+import { useAppLanguage } from '@/i18n';
 
 export type CategoryTile = {
-  /** Category slug. Same as the old occasion id for Birthday / Anniversary / Apology / Festival. */
+  /** Category slug. Same as the old occasion id for Birthday / Anniversary / Couple (slug apology) / Festival. */
   id: string;
   label: string;
   icon: IconName;
-  emoji?: string | null;
   colors: readonly [string, string];
   soon?: boolean;
 };
@@ -19,11 +19,13 @@ export type CategoryTile = {
  */
 export const useCategoryTiles = (): CategoryTile[] => {
   const { data } = useCategories();
+  const lang = useAppLanguage(); // labels are read when the list is built: rebuild it when the language changes
   return useMemo(
     () =>
       data && data.length > 0
-        ? data.map((c) => ({ id: c.slug, label: c.name, icon: categoryIcon(c.slug), emoji: c.emoji, colors: c.colors }))
+        ? data.map((c) => ({ id: c.slug, label: categoryName(c.slug, c.name), icon: categoryIcon(c.slug, c.emoji), colors: c.colors }))
         : OCCASIONS.map((o) => ({ ...o })),
-    [data],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, lang],
   );
 };

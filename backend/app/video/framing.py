@@ -1,6 +1,6 @@
 """Crop a user photo to ONE frame of the video, with the person placed well. Pure functions, no network.
 
-The video shows a photo inside a frame (a full screen, a box in the template's design). JSON2Video's
+The video shows a photo inside a frame (a full screen, a box in the template's design). Shotstack's
 "cover" would crop around the picture's CENTRE, so a face near an edge is lost. Here we cut the exact aspect ratio ourselves:
 
   faces found  -> the faces together (plus some room for hair) sit at 50% across and 40% from the top of the window,
@@ -96,7 +96,7 @@ def plan_window(img: Image.Image, frame: tuple[int, int], faces: list[Face]) -> 
 
 
 def render_variant(img: Image.Image, frame: tuple[int, int], faces: list[Face]) -> bytes:
-    """JPEG of this photo cut for one frame. Never larger than its own pixels (no fake upscaling; JSON2Video scales the rest)."""
+    """JPEG of this photo cut for one frame. Never larger than its own pixels (no fake upscaling; Shotstack scales the rest)."""
     box = plan_window(img, frame, faces)
     crop = img.crop(box)
     scale = min(1.0, crop.width / frame[0])

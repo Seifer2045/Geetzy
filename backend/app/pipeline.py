@@ -1,8 +1,8 @@
-"""Gift pipeline: ElevenLabs song → JSON2Video preview → (after payment) HD.
+"""Gift pipeline: ElevenLabs song → Shotstack preview → (after payment) HD.
 
 Nothing here runs "in the background" on Vercel. Each step is started by an HTTP call:
 - new gift row → Supabase trigger (pg_net) → POST /internal/gifts/{id}/run → run_gift()
-- JSON2Video finished → POST /webhooks/json2video → on_render_done()
+- Shotstack finished → POST /webhooks/shotstack → on_render_done()
 - every minute → Supabase pg_cron → POST /internal/sweep → sweep() (retries + safety net)
 All functions are safe to call twice.
 """
@@ -23,7 +23,9 @@ from .studio.compose import compose_image
 from .studio.layouts import get_layout
 from .services.photo_prep import prepare_photos
 from .services.render_body import movie_body, photo_frames
-from .video.json2video import create_movie, get_movie, split_video_prompt
+from .video.shotstack_template import is_shotstack
+from .video.shotstack import DONE, FAILED, create_render, get_render, split_video_prompt
+from .video.poster import poster_jpg
 from .video.watermark import make_preview
 
 log = logging.getLogger("geetzy.pipeline")
@@ -68,6 +70,10 @@ def with_frozen_design(tpl: dict, gift: dict) -> dict:
     if not isinstance(design, dict):
         return tpl
     frozen = {k: design[k] for k in DESIGN_KEYS if k in design}
+    # Gifts created before the switch to Shotstack (2026-11-27) froze a JSON2Video design, which Shotstack cannot read:
+    # those use the live template's design instead (and the built-in design if that is not Shotstack either).
+    if frozen.get("movie_json") and not is_shotstack(frozen["movie_json"]):
+        frozen.pop("movie_json")
     return {**tpl, **frozen}
 
 
@@ -81,6 +87,10 @@ def _update_gift(gift_id: str, **fields) -> None:
 
 def _set_status(gift_id: str, status: str, **fields) -> None:
     _update_gift(gift_id, status=status, progress=PROGRESS[status], **fields)
+    if status in ("preview_ready", "failed"):
+        from .services import notify  # inbox row + push ("video ready" / "couldn't make it"); never raises
+
+        notify.gift_event(gift_id, status)
 
 
 def _log_ai(
@@ -128,7 +138,7 @@ def _make_song_and_render(g: dict) -> None:
     if not tpl:
         raise RuntimeError("Gift is missing its template")
 
-    if tpl["output_type"] == "image":  # photo template: one picture, no song, no JSON2Video
+    if tpl["output_type"] == "image":  # photo template: one picture, no song, no Shotstack
         if not (tpl.get("layout_id") and tpl.get("art_status") == "ready" and tpl.get("art_bg_path")):
             raise RuntimeError("This photo template is not ready (no art)")
         _compose_photo_template(g, tpl)
@@ -136,7 +146,8 @@ def _make_song_and_render(g: dict) -> None:
     mode = tpl["song_mode"]
     if mode not in ("none", "fixed") and not song:
         raise RuntimeError("Gift is missing its song")
-    song = song if mode not in ("none", "fixed") else None
+    # 'fixed': no song row = the template's shared song; a row = the user swapped in their own upload.
+    song = None if mode == "none" else song
 
     if song and song["source"] == "ai" and not song["audio_path"]:  # a retry after a failed render reuses the song
         _set_status(g["id"], "composing")
@@ -193,15 +204,19 @@ def start_render(g: dict, kind: str, *, song: dict | None = None, tpl: dict | No
     tpl = with_frozen_design(tpl, g)
     mode = tpl["song_mode"]
     silent = mode == "none"
-    fixed = mode == "fixed"  # the template's own cropped song, same for every gift (no AI cost)
-    song = None if (silent or fixed) else (song or one(db().table("gift_songs").select("*").eq("gift_id", g["id"]).execute()))
-    if not silent and not fixed and not song:
+    song = None if silent else (song or one(db().table("gift_songs").select("*").eq("gift_id", g["id"]).execute()))
+    # 'fixed' without a song row = the template's shared song (same for every gift, no AI cost per gift).
+    # With a row the user swapped in their own song, which then wins.
+    shared = mode == "fixed" and not song
+    if not silent and not shared and not song:
         raise RuntimeError("Gift is missing its song")
+    if shared and not tpl.get("default_song_path"):
+        raise RuntimeError("This template has no song yet")
 
     photos = db().table("gift_photos").select("storage_path").eq("gift_id", g["id"]).order("position").execute().data
     audio_url: str | None = None
     audio_ref, seek, lines, fade = "", 0.0, [], bool(song["fade"]) if song else False
-    if fixed:
+    if shared:
         audio_ref, seek, fade = tpl["default_song_path"], float(tpl.get("default_song_start_sec") or 0), True
         audio_url = public_url(TEMPLATE_BUCKET, audio_ref)
     elif song and song["source"] == "ai":
@@ -211,7 +226,7 @@ def start_render(g: dict, kind: str, *, song: dict | None = None, tpl: dict | No
     elif song:
         audio_ref, seek = song["upload_path"], float(song["trim_start_sec"] or 0)
         audio_url = signed_url(UPLOADS_BUCKET, audio_ref)
-    if ((song or fixed) and not audio_url) or not photos:
+    if ((song or shared) and not audio_url) or not photos:
         raise RuntimeError("Song or photos not found in storage")
 
     # Template Studio video: photos go into the frame, the art overlay (transparent hole) sits on top.
@@ -221,9 +236,13 @@ def start_render(g: dict, kind: str, *, song: dict | None = None, tpl: dict | No
     headline, closing = split_video_prompt(fill(tpl.get("video_prompt") or "", name=g["recipient_name"], sender=g["sender_name"],
                                                 fun_fact=g["fun_fact"], occasion=g["occasion"]))
 
-    # Never pay JSON2Video twice for the exact same request (retry, double webhook, sweep racing the trigger).
+    # Never pay Shotstack twice for the exact same request (retry, double webhook, sweep racing the trigger).
+    birth = [g["birth_day"], g["birth_month"]] if g.get("birth_day") else []  # only date gifts (keeps older hashes stable)
+    if g.get("birth_year"):
+        birth.append(g["birth_year"])
     fingerprint = hashlib.sha256(json.dumps(
-        [kind, [p["storage_path"] for p in photos], audio_ref, seek, tpl["updated_at"], headline, closing, g["recipient_name"], g["sender_name"]],
+        [kind, [p["storage_path"] for p in photos], audio_ref, seek, tpl["updated_at"], headline, closing, g["recipient_name"], g["sender_name"],
+         *birth],
         sort_keys=True).encode()).hexdigest()
     twin = one(db().table("render_jobs").select("id").eq("gift_id", g["id"]).eq("kind", kind).eq("input_hash", fingerprint)
                .in_("status", ["pending", "running"]).limit(1).execute())
@@ -238,22 +257,38 @@ def start_render(g: dict, kind: str, *, song: dict | None = None, tpl: dict | No
         raise RuntimeError("Photos not found in storage")
 
     job = one(db().table("render_jobs").insert({"gift_id": g["id"], "kind": kind, "input_hash": fingerprint}).execute())
-    webhook = f"{s.base_url}/webhooks/json2video?secret={s.webhook_secret}&job={job['id']}"
+    callback = f"{s.base_url}/webhooks/shotstack?secret={s.webhook_secret}&job={job['id']}"
     body = movie_body(
         tpl, kind=kind, occasion=g["occasion"], recipient=g["recipient_name"], sender=g["sender_name"], fun_fact=g["fun_fact"],
         photo_urls=prepared.urls, photo_variants=prepared.variants, audio_url=audio_url, audio_seek=seek, fade=fade, lyric_lines=lines, art_url=studio_art,
         background_url=public_url(TEMPLATE_BUCKET, tpl.get("art_bg_path")) if tpl.get("art_status") == "ready" else None,
-        slot=slot, watermark=True, webhook_url=webhook,
-        client_data={"giftId": g["id"], "jobId": job["id"], "kind": kind}, headline=headline, closing=closing,
-        song_json=tpl.get("song_json") if (song or fixed) else None,
+        slot=slot, watermark=True, callback_url=callback, headline=headline, closing=closing,
+        # The spoken name is timed to the shared song only; a user's own song or AI song gets no voice over it.
+        song_json=tpl.get("song_json") if shared else None,
+        birth_day=g.get("birth_day"), birth_month=g.get("birth_month"), birth_year=g.get("birth_year"),
     )
     try:
-        project = create_movie(body)
+        project = create_render(body)
     except Exception as e:
         db().table("render_jobs").update({"status": "error", "error": str(e)[:500], "finished_at": _now().isoformat()}).eq("id", job["id"]).execute()
         raise
     db().table("render_jobs").update({"provider_project_id": project, "status": "running"}).eq("id", job["id"]).execute()
     return job["id"]
+
+
+def poster_path(user_id: str, gift_id: str) -> str:
+    return f"{user_id}/{gift_id}/poster.jpg"
+
+
+def _save_poster(g: dict, video: bytes) -> None:
+    """A frame of the gift's video for the app's Library card. Optional: the library falls back to the template picture."""
+    jpg = poster_jpg(video)
+    if not jpg:
+        return
+    try:
+        upload_bytes(MEDIA_BUCKET, poster_path(g["user_id"], g["id"]), jpg, "image/jpeg")
+    except Exception:  # noqa: BLE001
+        log.exception("poster upload for gift %s failed", g["id"])
 
 
 def on_render_done(job_id: str, *, success: bool, video_url: str | None, error: str | None) -> str:
@@ -269,6 +304,8 @@ def on_render_done(job_id: str, *, success: bool, video_url: str | None, error: 
         video = httpx.get(video_url, timeout=120, follow_redirects=True)
         video.raise_for_status()
         path = upload_bytes(MEDIA_BUCKET, f"{g['user_id']}/{g['id']}/{job['kind']}.mp4", video.content, "video/mp4")
+        if job["kind"] == "preview":
+            _save_poster(g, video.content)
         db().table("render_jobs").update({"status": "done", **finished}).eq("id", job_id).execute()
         if job["kind"] == "hd":
             _update_gift(g["id"], hd_path=path)
@@ -323,7 +360,7 @@ def sweep() -> dict[str, int]:
         db().rpc("call_backend", {"p_path": f"/internal/gifts/{g['id']}/run"}).execute()
         done["dispatched"] += 1
 
-    # 3) renders whose webhook never arrived → ask JSON2Video
+    # 3) renders whose callback never arrived → ask Shotstack
     running = db().table("render_jobs").select("*").in_("status", ["pending", "running"]) \
         .lt("created_at", _ago(POLL_RENDER_AFTER)).limit(10).execute().data
     for job in running:
@@ -333,14 +370,14 @@ def sweep() -> dict[str, int]:
                 on_render_done(job["id"], success=False, video_url=None, error="Render never started")
             continue
         try:
-            movie = get_movie(job["provider_project_id"])
+            movie = get_render(job["provider_project_id"])
         except Exception:  # noqa: BLE001
             log.exception("status check failed for job %s", job["id"])
             continue
-        if movie.get("status") == "done":
-            on_render_done(job["id"], success=True, video_url=movie.get("url"), error=None)
-        elif movie.get("status") == "error" or _older_than(job["created_at"], RENDER_TIMEOUT):
-            on_render_done(job["id"], success=False, video_url=None, error=movie.get("message") or "Render timed out")
+        if movie["status"] == DONE:
+            on_render_done(job["id"], success=True, video_url=movie["url"], error=None)
+        elif movie["status"] == FAILED or _older_than(job["created_at"], RENDER_TIMEOUT):
+            on_render_done(job["id"], success=False, video_url=None, error=movie["error"] or "Render timed out")
 
     # 4) paid gifts without HD and no HD render in progress → (re)start HD, max 3 tries
     paid = db().table("gifts").select("*").eq("status", "paid").is_("hd_path", "null").limit(5).execute().data
@@ -354,8 +391,22 @@ def sweep() -> dict[str, int]:
         except Exception:  # noqa: BLE001
             log.exception("HD render for %s not started", g["id"])
     try:
+        from .services import notify
+
+        for k, v in notify.send_due().items():  # scheduled admin campaigns + big sends still going
+            done[f"campaigns_{k}"] = v
+    except Exception:  # noqa: BLE001
+        log.exception("campaign sweep failed")
+    try:
         for k, v in studio_service.sweep_templates().items():
             done[f"templates_{k}"] = v
     except Exception:  # noqa: BLE001 — never let template housekeeping break the gift safety net
         log.exception("template sweep failed")
+    try:
+        from .reverse import service as analyzer  # imported here: OpenCV analysis code is only needed by the sweep and the job
+
+        for k, v in analyzer.sweep().items():
+            done[f"analyses_{k}"] = v
+    except Exception:  # noqa: BLE001
+        log.exception("analyzer sweep failed")
     return done

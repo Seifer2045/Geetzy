@@ -10,6 +10,7 @@ Cost rules (every call costs credits):
 - the caller caches by prompt hash (see `song_hash`) so retries never pay twice.
 """
 import hashlib
+import re
 
 import httpx
 
@@ -34,6 +35,18 @@ MOOD_HINT = {
     "party": "high-energy dance",
 }
 SINGER_HINT = {"female": "female vocals", "male": "male vocals", "duet": "male and female duet vocals"}
+# every sung song should sound like a real release, not a demo
+QUALITY_HINT = ("Professional studio production, mixed and mastered, sung by a trained Indian playback singer with clear "
+                "diction and natural expression.")
+QUALITY_HINT_INSTRUMENTAL = "Professional studio production, mixed and mastered, rich Indian and modern instruments."
+# Lyrics inside a prompt are written as  LYRICS_LEAD [line 1 / line 2].  (the video analyzer writes them this way; an admin
+# can too), so an instrumental song can drop them: words in an instrumental prompt only confuse the model
+LYRICS_LEAD = "Lyrics to sing (if a different language is asked, sing the same meaning and the name in that language):"
+_LYRICS_RE = re.compile(r"Lyrics to sing[^\[\]]{0,160}\[[^\]]*\]\.?", re.I)
+
+
+def without_lyrics(text: str) -> str:
+    return " ".join(_LYRICS_RE.sub("", text or "").split())
 
 
 class ElevenLabsError(RuntimeError):
@@ -46,14 +59,16 @@ def build_prompt(
 ) -> str:
     """The admin's audio prompt (already filled with the user's name etc.) + a short style tail.
 
-    `instrumental` = the shared template song: no vocals, and room for a spoken name (added later by JSON2Video).
+    `instrumental` = the shared template song: no vocals, and room for a spoken name (added later by Shotstack text-to-speech).
     `structure` = e.g. "intro 0-3s, hook 3-10s, outro 10-15s" from the song spec.
     """
     voice = "instrumental only, no vocals, a clear gap for a spoken name" if instrumental else SINGER_HINT.get(singer, "vocals")
     tail = f"{STYLE_HINT.get(style, 'Indian pop')}, {MOOD_HINT.get(mood, 'upbeat')}, {voice}. " \
-           f"Exactly {seconds} seconds, strong start, clean ending." + (f" Structure: {structure}." if structure else "")
+           f"Exactly {seconds} seconds, strong start, clean ending." + (f" Structure: {structure}." if structure else "") + \
+           " " + (QUALITY_HINT_INSTRUMENTAL if instrumental else QUALITY_HINT)
     # A very long admin prompt is trimmed, never the tail: the tail carries the length and style the song must follow.
-    text = " ".join((direction or "").split())[: max(0, PROMPT_MAX - len(tail) - 1)]
+    text = without_lyrics(direction) if instrumental else " ".join((direction or "").split())
+    text = text[: max(0, PROMPT_MAX - len(tail) - 1)]
     return f"{text}\n{tail}" if text else tail[:PROMPT_MAX]
 
 

@@ -1,5 +1,6 @@
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { env } from '@/config/env';
+import { getT } from '@/i18n';
 import { getSupabase } from './supabase';
 
 // The Google Sign-In native module is NOT in Expo Go, so importing it there crashes.
@@ -42,18 +43,19 @@ export const signOutGoogle = async () => {
 /** Turns Google/Supabase errors into a short message for the user. */
 export const googleErrorMessage = async (error: unknown): Promise<string | null> => {
   const googleSignIn = await loadGoogleSignIn().catch(() => null);
-  if (!googleSignIn) return 'Google sign-in needs the development build. It does not work in Expo Go.';
+  const t = getT();
+  if (!googleSignIn) return t.auth.googleNeedsDevBuild;
 
   const { isErrorWithCode, statusCodes } = googleSignIn;
-  if (!isErrorWithCode(error)) return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+  if (!isErrorWithCode(error)) return error instanceof Error ? error.message : `${t.common.somethingWrong}. ${t.common.pleaseTryAgain}`;
 
   switch (error.code) {
     case statusCodes.IN_PROGRESS:
       return null; // a sign-in is already open, nothing to show
     case statusCodes.PLAY_SERVICES_NOT_AVAILABLE:
-      return 'Google Play Services is missing or out of date on this phone.';
+      return t.auth.googleNoPlayServices;
     case '10': // DEVELOPER_ERROR
-      return 'Google sign-in is not set up for this build (package name or SHA-1 does not match).';
+      return t.auth.googleNotSetUp;
     default:
       return error.message;
   }

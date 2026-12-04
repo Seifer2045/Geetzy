@@ -1,0 +1,76 @@
+// Labels for the fixed choices in constants/catalog.ts (ids go to the backend, labels never do).
+const en = {
+  occasions: { birthday: 'Birthday', anniversary: 'Anniversary', apology: 'Couple', festival: 'Festivals' } as Record<string, string>,
+  moods: { happy: 'Happy', filmy: 'Filmy', romantic: 'Romantic', party: 'Party' },
+  singers: { female: 'Female', male: 'Male', duet: 'Duet' },
+  languages: { hinglish: 'Hinglish', hindi: 'Hindi', english: 'English', punjabi: 'Punjabi', tamil: 'Tamil', telugu: 'Telugu' },
+  musicStyles: {
+    bollywood_pop: 'Bollywood pop',
+    punjabi_bhangra: 'Punjabi bhangra',
+    acoustic: 'Acoustic',
+    lofi: 'Lo-fi chill',
+    edm_party: 'EDM party',
+    sufi: 'Sufi / Qawwali',
+    ballad: 'Slow ballad',
+  },
+  relationships: {
+    friend: 'Friend',
+    partner: 'Partner',
+    mom: 'Mom',
+    dad: 'Dad',
+    sibling: 'Brother / Sister',
+    colleague: 'Colleague',
+    relative: 'Relative',
+  },
+  traits: {
+    funny: 'Funny',
+    caring: 'Caring',
+    foodie: 'Foodie',
+    always_late: 'Always late',
+    dancer: 'Loves dancing',
+    traveller: 'Traveller',
+    gamer: 'Gamer',
+    bookworm: 'Bookworm',
+    sporty: 'Sporty',
+    shy: 'Shy and sweet',
+  },
+};
+
+const hi: typeof en = {
+  occasions: { birthday: 'जन्मदिन', anniversary: 'सालगिरह', apology: 'कपल', festival: 'त्योहार' },
+  moods: { happy: 'खुशनुमा', filmy: 'फ़िल्मी', romantic: 'रोमांटिक', party: 'पार्टी' },
+  singers: { female: 'महिला', male: 'पुरुष', duet: 'डुएट' },
+  languages: { hinglish: 'हिंग्लिश', hindi: 'हिन्दी', english: 'अंग्रेज़ी', punjabi: 'पंजाबी', tamil: 'तमिल', telugu: 'तेलुगु' },
+  musicStyles: {
+    bollywood_pop: 'बॉलीवुड पॉप',
+    punjabi_bhangra: 'पंजाबी भांगड़ा',
+    acoustic: 'अकूस्टिक',
+    lofi: 'लो-फ़ाई चिल',
+    edm_party: 'EDM पार्टी',
+    sufi: 'सूफ़ी / क़व्वाली',
+    ballad: 'धीमा रोमांटिक',
+  },
+  relationships: {
+    friend: 'दोस्त',
+    partner: 'पार्टनर',
+    mom: 'मम्मी',
+    dad: 'पापा',
+    sibling: 'भाई / बहन',
+    colleague: 'साथ काम करने वाले',
+    relative: 'रिश्तेदार',
+  },
+  traits: {
+    funny: 'मज़ेदार',
+    caring: 'ख़याल रखने वाले',
+    foodie: 'खाने के शौक़ीन',
+    always_late: 'हमेशा लेट',
+    dancer: 'डांस के दीवाने',
+    traveller: 'घूमने के शौक़ीन',
+    gamer: 'गेमर',
+    bookworm: 'किताबों के कीड़े',
+    sporty: 'स्पोर्टी',
+    shy: 'शर्मीले और प्यारे',
+  },
+};
+
+export default { en, hi };

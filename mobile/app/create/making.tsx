@@ -1,140 +1,229 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { useGift } from '@/api/hooks';
-import type { GiftStatus } from '@/api/types';
-import { AppText, Button, GlassCard, Lottie, Screen, Vinyl } from '@/components';
-import { env } from '@/config/env';
-import { colors, enterUp, screenPadding, stagger } from '@/theme';
-
-/** Rough time for the whole job: ElevenLabs song + JSON2Video render (mock: 14 s). */
-const TYPICAL_JOB_SEC = env.useMock ? 14 : 75;
+import { AppText, Button, GlassCard, Icon, Lottie, Screen, Vinyl } from '@/components';
+import { useMakingProgress } from '@/hooks/useMakingProgress';
+import { useT, type Messages } from '@/i18n';
+import { colors, enterUp, fonts, radius, screenPadding, spacing, stagger } from '@/theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const SIZE = 220;
-const R = 100;
+const SIZE = 216;
+const STROKE = 8;
+const R = (SIZE - STROKE * 2) / 2;
 const C = 2 * Math.PI * R;
+const MID = SIZE / 2;
 
-const STEPS: { key: GiftStatus; label: string }[] = [
-  { key: 'composing', label: 'Composing your song' },
-  { key: 'rendering', label: 'Syncing photos to the beat' },
-  { key: 'preview_ready', label: 'Final touches' },
+/**
+ * The steps follow the SAME smooth number as the ring (see useMakingProgress bands), so a step is never
+ * "done" while the ring is behind it. The long render is split in two so the list keeps moving.
+ */
+const STEPS: { key: keyof Messages['making']['steps']; from: number; to: number }[] = [
+  { key: 'ready', from: 0, to: 0.1 },
+  { key: 'song', from: 0.1, to: 0.3 },
+  { key: 'sync', from: 0.3, to: 0.8 },
+  { key: 'final', from: 0.8, to: 1 },
 ];
-const ORDER: GiftStatus[] = ['queued', 'writing_lyrics', 'composing', 'rendering', 'preview_ready', 'paid'];
+type StepState = 'done' | 'now' | 'todo';
 
-const StepIcon = ({ state }: { state: 'done' | 'now' | 'todo' }) => (
-  <Svg width={22} height={22} viewBox="0 0 24 24">
-    {state === 'done' ? (
-      <>
-        <Circle cx="12" cy="12" r="11" fill={colors.success} fillOpacity={0.16} />
-        <Path d="M7.5 12.5l3 3 6-6.5" stroke={colors.success} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-      </>
-    ) : state === 'now' ? (
-      <>
-        <Circle cx="12" cy="12" r="11" fill={colors.pink} fillOpacity={0.18} />
-        <Circle cx="12" cy="12" r="4.5" fill={colors.pink} />
-      </>
-    ) : (
-      <Circle cx="12" cy="12" r="10" stroke="#FFFFFF" strokeOpacity={0.2} strokeWidth={2} fill="none" />
-    )}
-  </Svg>
-);
+/** Seconds left, rounded up to 5, as words. */
+const timeLeft = (sec: number, t: Messages['making']) => {
+  if (sec <= 6) return t.almostDone;
+  const s = Math.ceil(sec / 5) * 5;
+  return s >= 60 ? t.minutesLeft(Math.round(s / 60)) : t.secondsLeft(s);
+};
 
+// ---------------------------------------------------------------- step marker
+/** A soft breathing dot for the step in progress (still under Reduce Motion). */
+const PulseDot = () => {
+  const reduce = useReducedMotion();
+  const v = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) return;
+    v.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true);
+  }, [reduce, v]);
+  const halo = useAnimatedStyle(() => ({ opacity: 0.35 - v.value * 0.25, transform: [{ scale: 0.7 + v.value * 0.5 }] }));
+  return (
+    <View style={styles.marker}>
+      <Animated.View style={[styles.halo, halo]} />
+      <View style={styles.markerNow}>
+        <View style={styles.dot} />
+      </View>
+    </View>
+  );
+};
+
+const StepMarker = ({ state, index }: { state: StepState; index: number }) => {
+  if (state === 'now') return <PulseDot />;
+  if (state === 'done') {
+    return (
+      <View style={[styles.marker, styles.markerDone]}>
+        <Svg width={14} height={14} viewBox="0 0 24 24">
+          <Path d="M5 12.5l4.5 4.5L19 7.5" stroke="#FFFFFF" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </Svg>
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.marker, styles.markerTodo]}>
+      <AppText variant="micro" style={{ color: colors.faint, letterSpacing: 0 }}>
+        {String(index + 1)}
+      </AppText>
+    </View>
+  );
+};
+
+/** Thin bar under the step in progress: how far THIS step is. */
+const StepBar = ({ value }: { value: number }) => {
+  const w = useSharedValue(value);
+  useEffect(() => {
+    w.value = withTiming(value, { duration: 160, easing: Easing.linear });
+  }, [value, w]);
+  const fill = useAnimatedStyle(() => ({ width: `${Math.max(0.04, Math.min(1, w.value)) * 100}%` }));
+  return (
+    <View style={styles.stepTrack}>
+      <Animated.View style={[styles.stepFill, fill]} />
+    </View>
+  );
+};
+
+// ---------------------------------------------------------------- screen
 export default function Making() {
+  const t = useT();
   const { giftId } = useLocalSearchParams<{ giftId: string }>();
   const { data: gift } = useGift(giftId);
-  const progress = gift?.progress ?? 0;
   const status = gift?.status ?? 'queued';
+  const { progress, remainingSec, finished } = useMakingProgress(gift);
 
+  // Ring + the bright head at its end, both driven by the smooth number.
   const p = useSharedValue(0);
   useEffect(() => {
-    p.value = withTiming(progress, { duration: 650, easing: Easing.out(Easing.cubic) });
+    p.value = withTiming(progress, { duration: 140, easing: Easing.linear });
   }, [progress, p]);
   const ringProps = useAnimatedProps(() => ({ strokeDashoffset: C * (1 - p.value) }));
+  const headProps = useAnimatedProps(() => {
+    const a = -Math.PI / 2 + 2 * Math.PI * p.value;
+    return { cx: MID + R * Math.cos(a), cy: MID + R * Math.sin(a), opacity: p.value > 0.01 ? 1 : 0 };
+  });
 
+  // Move on only once the bar has visibly reached 100%.
   useEffect(() => {
-    if (status === 'preview_ready' || status === 'paid') {
-      const id = setTimeout(() => router.replace({ pathname: '/create/preview', params: { giftId } }), 600);
-      return () => clearTimeout(id);
-    }
-  }, [status, giftId]);
+    if (!finished) return;
+    const id = setTimeout(() => router.replace({ pathname: '/create/preview', params: { giftId } }), 550);
+    return () => clearTimeout(id);
+  }, [finished, giftId]);
 
   if (status === 'failed') {
     return (
       <Screen glow="center" scroll={false} contentStyle={styles.root}>
         <Animated.View entering={enterUp(stagger(0))} style={{ alignItems: 'center', gap: 10, marginTop: 80 }}>
-          <AppText variant="h1" style={{ fontSize: 44, lineHeight: 52 }}>😕</AppText>
-          <AppText variant="h3" align="center">Could not make the video</AppText>
+          <View style={styles.failBadge}>
+            <Icon name="alertCircle" size={34} color={colors.danger} strokeWidth={1.7} />
+          </View>
+          <AppText variant="h3" align="center" style={styles.title}>
+            {t.making.failTitle}
+          </AppText>
           <AppText variant="bodySm" color="muted" align="center" style={{ maxWidth: 300 }}>
-            Something went wrong while making it. You were not charged. Please try again.
+            {t.making.failBody}
           </AppText>
         </Animated.View>
         <View style={{ flex: 1 }} />
         <View style={{ alignSelf: 'stretch', gap: 10 }}>
-          <Button label="Try again" onPress={() => router.dismissTo('/create/templates')} />
-          <Button variant="glass" label="Go to Library" onPress={() => router.dismissTo('/(tabs)/library')} />
+          <Button label={t.common.tryAgain} onPress={() => router.dismissTo('/create/templates')} />
+          <Button variant="glass" label={t.making.goToLibrary} onPress={() => router.dismissTo('/(tabs)/library')} />
         </View>
       </Screen>
     );
   }
 
-  const idx = ORDER.indexOf(status);
-  const remainingSec = Math.max(5, Math.round((1 - progress) * TYPICAL_JOB_SEC));
+  const pct = Math.round(progress * 100);
+  const title = gift?.forSelf ? t.making.titleSelf : gift?.recipientName ? t.making.titleFor(gift.recipientName) : t.making.titleThem;
 
   return (
     <Screen glow="center" scroll={false} contentStyle={styles.root}>
+      {/* The ring: one smooth number, a gradient arc with a bright head, the record spinning inside */}
       <Animated.View entering={enterUp(stagger(0))} style={styles.ringWrap}>
         <Svg width={SIZE} height={SIZE} style={StyleSheet.absoluteFill}>
           <Defs>
             <LinearGradient id="ring" x1="0" y1="0" x2={SIZE} y2={SIZE} gradientUnits="userSpaceOnUse">
               <Stop offset="0" stopColor={colors.pink} />
+              <Stop offset="0.55" stopColor="#C04CF0" />
               <Stop offset="1" stopColor={colors.violet} />
             </LinearGradient>
           </Defs>
-          <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke="rgba(255,255,255,0.08)" strokeWidth={10} fill="none" />
+          <Circle cx={MID} cy={MID} r={R} stroke="rgba(255,255,255,0.07)" strokeWidth={STROKE} fill="none" />
           <AnimatedCircle
-            cx={SIZE / 2}
-            cy={SIZE / 2}
+            cx={MID}
+            cy={MID}
             r={R}
             stroke="url(#ring)"
-            strokeWidth={10}
+            strokeWidth={STROKE}
             strokeLinecap="round"
             fill="none"
             strokeDasharray={`${C} ${C}`}
             animatedProps={ringProps}
-            transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}
+            transform={`rotate(-90 ${MID} ${MID})`}
           />
+          <AnimatedCircle r={STROKE * 0.95} fill="#FFFFFF" fillOpacity={0.22} animatedProps={headProps} />
+          <AnimatedCircle r={STROKE * 0.42} fill="#FFFFFF" animatedProps={headProps} />
         </Svg>
-        <Vinyl size={140} spinMs={3000} />
+        <Vinyl size={128} spinMs={3000} />
         <Lottie name="notes" style={styles.notes} />
       </Animated.View>
 
-      <Animated.View entering={enterUp(stagger(1))} style={{ alignItems: 'center', gap: 6 }}>
-        <AppText variant="h1" style={{ fontSize: 34, lineHeight: 40 }} accessibilityLiveRegion="polite">{`${Math.round(progress * 100)}%`}</AppText>
-        <AppText variant="h3" align="center">{`Making ${gift?.recipientName ?? 'their'}’s video`}</AppText>
-        <AppText variant="bodySm" color="muted" align="center" style={{ maxWidth: 280 }}>
-          {`About ${remainingSec} sec left. You can close the app — we’ll notify you.`}
+      <Animated.View entering={enterUp(stagger(1))} style={styles.copy}>
+        <AppText style={styles.pct} accessibilityLiveRegion="polite" accessibilityLabel={t.making.percent(pct)}>
+          {pct}
+          <AppText style={styles.pctSign}>%</AppText>
+        </AppText>
+        <AppText style={styles.title} align="center">{title}</AppText>
+        <AppText variant="bodySm" color="muted" align="center">
+          {timeLeft(remainingSec, t.making)}
         </AppText>
       </Animated.View>
 
+      {/* Timeline: each step owns a slice of the same bar */}
       <Animated.View entering={enterUp(stagger(2))} style={{ alignSelf: 'stretch' }}>
-        <GlassCard tone="soft" padding={18} style={{ gap: 14 }}>
+        <GlassCard tone="soft" padding={16} rounded={radius.xl}>
           {STEPS.map((s, i) => {
-            const stepIdx = i + 1;
-            const state = idx > stepIdx || (status === 'preview_ready' && s.key === 'preview_ready') ? 'done' : idx === stepIdx ? 'now' : 'todo';
+            const state: StepState = progress >= s.to - 0.0005 ? 'done' : progress >= s.from ? 'now' : 'todo';
+            const last = i === STEPS.length - 1;
             return (
-              <View key={s.key} style={styles.step}>
-                <StepIcon state={state} />
-                <AppText variant={state === 'now' ? 'label' : 'body'} style={{ flex: 1, fontSize: 14, color: state === 'todo' ? colors.disabled : colors.text }}>
-                  {s.label}
-                </AppText>
-                {state !== 'todo' ? (
-                  <AppText variant="caption" style={{ fontSize: 11, color: state === 'now' ? colors.pinkSoft : colors.disabled }}>
-                    {state === 'now' ? 'In progress' : 'Done'}
-                  </AppText>
-                ) : null}
+              <View key={s.key} style={styles.row}>
+                <View style={styles.rail}>
+                  <StepMarker state={state} index={i} />
+                  {!last ? <View style={[styles.connector, state === 'done' && styles.connectorDone]} /> : null}
+                </View>
+                <View style={[styles.rowBody, !last && { paddingBottom: spacing.md }]}>
+                  <View style={styles.rowHead}>
+                    <AppText
+                      variant={state === 'now' ? 'label' : 'body'}
+                      style={{ flex: 1, fontSize: 14, color: state === 'todo' ? colors.disabled : state === 'done' ? colors.textSecondary : colors.text }}
+                    >
+                      {t.making.steps[s.key]}
+                    </AppText>
+                    {state === 'done' ? (
+                      <AppText variant="caption" color="faint">
+                        {t.making.stepDone}
+                      </AppText>
+                    ) : state === 'now' ? (
+                      <AppText variant="caption" color="pinkSoft">
+                        {t.making.stepNow}
+                      </AppText>
+                    ) : null}
+                  </View>
+                  {state === 'now' ? <StepBar value={(progress - s.from) / (s.to - s.from)} /> : null}
+                </View>
               </View>
             );
           })}
@@ -142,14 +231,60 @@ export default function Making() {
       </Animated.View>
 
       <View style={{ flex: 1 }} />
-      <Button variant="glass" label="Notify me when it’s ready" onPress={() => router.dismissTo('/(tabs)/library')} />
+      <View style={styles.footer}>
+        <AppText variant="caption" color="faint" align="center">
+          {t.making.footer}
+        </AppText>
+        <Button variant="glass" label={t.making.notifyMe} icon={<Icon name="bell" size={18} />} onPress={() => router.dismissTo('/(tabs)/library')} />
+      </View>
     </Screen>
   );
 }
 
+const MARKER = 26;
+
 const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', paddingHorizontal: screenPadding, gap: 20, paddingTop: 40 },
+  root: { flex: 1, alignItems: 'center', paddingHorizontal: screenPadding, gap: 18, paddingTop: 28 },
   ringWrap: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
-  notes: { position: 'absolute', width: 160, height: 160, top: -40, right: -40 },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  notes: { position: 'absolute', width: 150, height: 150, top: -36, right: -40 },
+  copy: { alignItems: 'center', gap: 2 },
+  // Display face (Baloo 2): the number and the title carry the screen.
+  pct: { fontFamily: fonts.displayHeavy, fontSize: 56, lineHeight: 60, color: colors.text, includeFontPadding: false },
+  pctSign: { fontFamily: fonts.display, fontSize: 28, lineHeight: 60, color: colors.pinkSoft },
+  title: { fontFamily: fonts.display, fontSize: 22, lineHeight: 28, color: colors.text, includeFontPadding: false },
+  row: { flexDirection: 'row', gap: 12 },
+  rail: { width: MARKER, alignItems: 'center' },
+  connector: { flex: 1, width: 2, minHeight: 14, marginVertical: 4, borderRadius: 1, backgroundColor: colors.border },
+  connectorDone: { backgroundColor: 'rgba(43,217,124,0.45)' },
+  rowBody: { flex: 1, gap: 8, minHeight: MARKER, justifyContent: 'flex-start', paddingTop: 4 },
+  rowHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  marker: { width: MARKER, height: MARKER, borderRadius: MARKER / 2, alignItems: 'center', justifyContent: 'center' },
+  markerDone: { backgroundColor: colors.success },
+  markerTodo: { borderWidth: 1.5, borderColor: colors.borderStrong },
+  markerNow: {
+    width: MARKER,
+    height: MARKER,
+    borderRadius: MARKER / 2,
+    borderWidth: 2,
+    borderColor: colors.pink,
+    backgroundColor: 'rgba(255,77,141,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  halo: { position: 'absolute', width: MARKER, height: MARKER, borderRadius: MARKER / 2, backgroundColor: colors.pink },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.pink },
+  stepTrack: { height: 3, borderRadius: radius.pill, backgroundColor: colors.glassStrong, overflow: 'hidden' },
+  stepFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.pink },
+  footer: { alignSelf: 'stretch', gap: 10 },
+  failBadge: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,92,92,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,92,92,0.35)',
+    marginBottom: 6,
+  },
 });

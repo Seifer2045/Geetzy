@@ -11,7 +11,8 @@ The tail (3 + 4) is never cut when the prompt is too long; the admin brief and t
 """
 import re
 
-from ..providers.elevenlabs import MOOD_HINT, PROMPT_MAX, SINGER_HINT, STYLE_HINT
+from ..providers.elevenlabs import (MOOD_HINT, PROMPT_MAX, QUALITY_HINT, QUALITY_HINT_INSTRUMENTAL, SINGER_HINT, STYLE_HINT,
+                                    without_lyrics)
 from ..placeholders import fill
 
 LANGUAGE_HINT = {
@@ -49,15 +50,19 @@ def clean_text(value: str | None, limit: int) -> str:
 
 def build_user_prompt(
     *, direction: str, style: str, occasion: str, name: str, sender: str, fun_fact: str, mood: str, singer: str,
-    prefs: dict | None, seconds: int = 15, instrumental: bool = False,
+    prefs: dict | None, seconds: int = 15, instrumental: bool = False, for_self: bool = False,
 ) -> str:
     prefs = prefs or {}
     who = clean_text(name, 40) or "them"
     from_ = clean_text(sender, 40)
     parts: list[str] = []
 
-    about = f"A {seconds} second {clean_text(occasion, 30) or 'birthday'} song for {who}" + (f", from {from_}." if from_ else ".")
-    if prefs.get("relationship") in RELATIONSHIP_HINT:
+    occ = clean_text(occasion, 30) or "birthday"
+    if for_self:  # "For me": the user made it about themselves, so no sender and no relationship
+        about = f"A {seconds} second {occ} song for {who}, made by {who} for themselves."
+    else:
+        about = f"A {seconds} second {occ} song for {who}" + (f", from {from_}." if from_ else ".")
+    if not for_self and prefs.get("relationship") in RELATIONSHIP_HINT:
         about += f" {who} is {RELATIONSHIP_HINT[prefs['relationship']]} of the person who sends it."
     traits = [TRAIT_HINT[t] for t in (prefs.get("traits") or [])[:3] if t in TRAIT_HINT]
     if traits:
@@ -77,7 +82,8 @@ def build_user_prompt(
     sound.append(MOOD_HINT.get(mood, "upbeat"))
     parts.append("Sound: " + ", ".join(sound) + ".")
 
-    rules = [f"Exactly {seconds} seconds, strong start, clean ending.", "Warm, positive and family friendly, no explicit words."]
+    rules = [f"Exactly {seconds} seconds, strong start, clean ending.", "Warm, positive and family friendly, no explicit words.",
+             QUALITY_HINT_INSTRUMENTAL if instrumental else QUALITY_HINT]
     if not instrumental:
         rules.insert(0, f"Sing the name {who} clearly in the hook.")
         rules.append("Structure: short intro, hook with the name, clean ending.")
@@ -87,7 +93,7 @@ def build_user_prompt(
     idea_line = f"Extra wish from the user (lowest priority): {idea}." if idea else ""
 
     middle = "\n".join(parts + ([idea_line] if idea_line else []))
-    head = " ".join((direction or "").split())
+    head = without_lyrics(direction) if instrumental else " ".join((direction or "").split())
     budget = PROMPT_MAX - len(middle) - len(tail) - 3
     head = head[: max(0, budget)]
     return "\n".join(x for x in (head, middle, tail) if x)[:PROMPT_MAX]
@@ -101,4 +107,5 @@ def gift_prompt(tpl: dict, g: dict, song: dict) -> str:
         direction=direction, style=tpl["style"], occasion=g["occasion"], name=g["recipient_name"], sender=g["sender_name"],
         fun_fact=g["fun_fact"], mood=song.get("mood") or "happy", singer=song.get("singer") or "female",
         prefs=song.get("prefs"), seconds=tpl["duration_sec"], instrumental=bool(tpl.get("song_instrumental")),
+        for_self=bool(g.get("for_self")),
     )

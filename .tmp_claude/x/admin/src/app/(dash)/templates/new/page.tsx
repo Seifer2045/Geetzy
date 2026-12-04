@@ -1,0 +1,64 @@
+import Link from 'next/link';
+import { requireAdmin } from '@/lib/auth';
+import { db } from '@/lib/supabase/admin';
+import { TemplateStudio } from '@/components/TemplateStudio';
+import { EMPTY_TEMPLATE, type TemplateData } from '@/lib/templateData';
+import type { SuggestedForm } from '@/lib/analyzer';
+import type { LayoutOption } from '@/components/LayoutPicker';
+
+type Props = { searchParams: Promise<{ type?: string; cat?: string; analysis?: string }> };
+
+export const maxDuration = 120; // Fix with AI (server action on this page) can take a minute
+
+export default async function NewTemplate({ searchParams }: Props) {
+  await requireAdmin();
+  const sp = await searchParams;
+  const type = sp.type === 'image' ? 'image' : 'song_video';
+  const [cats, tiers, layouts] = await Promise.all([
+    db().from('categories').select('id,name,emoji').eq('output_type', type).order('sort_order'),
+    db().from('price_tiers').select('id,price_inr').eq('active', true).order('price_inr'),
+    db().from('layouts').select('id,name,kind,slots,photo_count').order('sort_order'),
+  ]);
+  const isImage = type === 'image';
+
+  // "Create template from this" on a finished Video analyzer result: start with its design, photo count, length and song prompt.
+  let start: TemplateData = { ...EMPTY_TEMPLATE, category_id: sp.cat ?? '', song_mode: isImage ? 'none' : 'both' };
+  let fromAnalysis: string | null = null;
+  if (!isImage && sp.analysis && /^[0-9a-f-]{36}$/.test(sp.analysis)) {
+    const { data: a } = await db().from('video_analyses').select('file_name,form,movie_json,status').eq('id', sp.analysis).maybeSingle();
+    const f = a?.form as SuggestedForm | null;
+    if (a?.movie_json && f) {
+      fromAnalysis = a.file_name ?? 'the analysed video';
+      const hasFree = (layouts.data ?? []).some((l) => l.id === 'free');
+      start = {
+        ...start, name: f.name.slice(0, 60), description: f.description.slice(0, 300),
+        style: ['bollywood', 'retro', 'genz'].includes(f.style) ? f.style : 'genz',
+        photos_min: f.photos_min, photos_max: f.photos_max, duration_sec: f.duration_sec,
+        song_mode: 'ai', song_prompt: f.song_prompt, movie_json: JSON.stringify(a.movie_json, null, 2),
+        layout_id: hasFree ? 'free' : start.layout_id,
+      };
+    }
+  }
+  return (
+    <div className="space-y-4">
+      <Link href={isImage ? '/photo-templates' : '/templates'} className="text-sm text-ink-muted hover:text-ink">← Back</Link>
+      <h1 className="text-2xl font-extrabold tracking-tight">New {isImage ? 'photo' : 'video'} template</h1>
+      {fromAnalysis && (
+        <p className="card p-3 text-sm text-ink-2">
+          Filled in from the Video analyzer ({fromAnalysis}). Pick a category and a price, check the song prompt, then Save and make the preview.
+        </p>
+      )}
+      <TemplateStudio
+        t={start}
+        categories={cats.data ?? []}
+        tiers={tiers.data ?? []}
+        layouts={(layouts.data ?? []) as LayoutOption[]}
+        isImage={isImage}
+        canDelete={false}
+        studio={null}
+        songUrl={null}
+        artUrl={null}
+      />
+    </div>
+  );
+}

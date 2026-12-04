@@ -1,3 +1,4 @@
+import type { AppLanguage } from '@/store/settings';
 // API contract — keep in sync with backend/app/schemas.py
 
 export type Occasion = 'birthday' | 'anniversary' | 'apology' | 'festival';
@@ -18,6 +19,7 @@ export type Template = {
   durationSec: number;
   photosMin: number;
   photosMax: number;
+  /** Sent by the server (admin stats); not shown in the app. */
   madeCount: number;
   description: string;
   tags: string[];
@@ -32,16 +34,40 @@ export type Template = {
   orientation?: Orientation;
   outputType?: OutputType;
   songMode?: SongMode;
+  /** songMode 'fixed' only: the template's shared song, played on the song screen. */
+  songUrl?: string | null;
+  /** songMode 'fixed' only: the video uses the shared song from this second of the file. */
+  songStartSec?: number;
+  /** songMode 'fixed' only: a voice says the name over the shared song. False = it plays as it is (e.g. original audio). */
+  songSpeaksName?: boolean;
   thumbUrl?: string | null;
   /** What previewUrl points to. */
   previewType?: 'video' | 'image';
+  /** The video shows a date: the user picks day + month on the details screen (any occasion, despite the name). */
+  needsBirthday?: boolean;
+  /** What that date is, for the wording ("Their birthday", "Your anniversary date", "The special date"). */
+  dateKind?: DateKind | null;
+  /** The video also shows the year: the user picks it too. */
+  needsYear?: boolean;
+  /** Only from GET /home: the badge the admin gave this template on the Home list (Trending, New, …). */
+  tag?: TemplateTag | null;
 };
+
+/** Same tones as the Badge component. */
+export type TagTone = 'brand' | 'gold' | 'pink' | 'success' | 'light' | 'dark';
+export type TemplateTag = { name: string; tone: TagTone; emoji?: string };
+
+export type DateKind = 'birthday' | 'anniversary' | 'special';
 
 export type Orientation = 'vertical' | 'horizontal';
 /** song_video = video with a song, image = styled photo (no song). */
 export type OutputType = 'song_video' | 'image';
-/** Which song choices the template allows. 'none' = no song step at all. */
-export type SongMode = 'ai' | 'upload' | 'both' | 'none';
+/**
+ * How the template's music works.
+ * ai = the user makes a personal AI song · fixed = the template's own song (the user may upload their own instead)
+ * upload = the user's own song · none = no song step at all.
+ */
+export type SongMode = 'ai' | 'fixed' | 'upload' | 'none';
 
 export type Category = {
   id: string;
@@ -82,8 +108,11 @@ export type SongDraftInput = {
   draftId: string;
   templateId: string;
   recipientName: string;
+  /** '' when forSelf. */
   senderName: string;
   funFact: string;
+  /** "For me": the video is about the user themselves (no sender, no relationship). */
+  forSelf?: boolean;
   mood: Mood;
   singer: Singer;
   prefs: SongPrefs;
@@ -105,8 +134,17 @@ export type SongSource =
 export type CreateGiftInput = {
   templateId: string;
   recipientName: string;
+  /** '' when forSelf. */
   senderName: string;
   funFact: string;
+  /** "For me": the video is about the user themselves. */
+  forSelf?: boolean;
+  /** For me only: remember the date in the profile for next time. */
+  saveMyDate?: boolean;
+  /** The user's date. Only for templates with needsBirthday, otherwise null; the year only with needsYear. */
+  birthDay?: number | null;
+  birthMonth?: number | null;
+  birthYear?: number | null;
   /** Paths in the Supabase `gift-uploads` bucket (uploaded by the app first). */
   photoPaths: string[];
   /** null when the template has no song (photo templates, song mode 'none'). */
@@ -128,6 +166,7 @@ export type Gift = {
   occasion: Occasion;
   recipientName: string;
   senderName: string;
+  forSelf?: boolean;
   status: GiftStatus;
   /** 0..1 */
   progress: number;
@@ -137,7 +176,12 @@ export type Gift = {
   colors: readonly [string, string];
   templateName: string;
   price: number;
+  /** A scratch-card voucher that lowers this video's price (only while it waits for payment). */
+  offer?: Offer | null;
 };
+
+/** Voucher price: Play charges fixed tiers, so a discount drops to the highest tier at or below it. 0 = free. */
+export type Offer = { price: number; originalPrice: number; label: string; rewardId: string; expiresAt: string };
 
 export type LibraryKind = 'video' | 'photo' | 'draft';
 
@@ -151,7 +195,95 @@ export type LibraryItem = {
   colors: readonly [string, string];
   giftId: string | null;
   createdAt: string;
+  /** Card picture: a frame of the gift's video, the photo itself, or the template's picture. */
+  thumbUrl?: string | null;
+  /** Watchable file (HD once paid, else the watermarked preview); null while making. Signed, valid ~1 h. */
+  previewUrl?: string | null;
+  /**
+   * The parts of the title/subtitle, so the app writes them in its own language (`utils/libraryText.ts`).
+   * `title`/`subtitle` above are the English text (older servers send only those).
+   */
+  forSelf?: boolean;
+  recipientName?: string | null;
+  occasion?: Occasion | null;
+  templateName?: string | null;
 };
+
+/** The user's own saved date (birthday, anniversary, special day), for "For me" videos. */
+export type MyDate = { day: number; month: number; year: number | null };
+/** GET /me: the user's name and saved dates, to fill a "For me" video. */
+export type Me = {
+  name: string;
+  myDates: Partial<Record<DateKind, MyDate>>;
+  pushEnabled?: boolean;
+  /** Language of the app screens, saved on the profile so pushes and server texts match ('en' | 'hi'). */
+  appLanguage?: AppLanguage;
+  /** false = show the onboarding screen (name, date of birth, language). Missing (older server) = treat as done. */
+  onboarded?: boolean;
+  /** Date of birth from onboarding, 'YYYY-MM-DD'. */
+  birthDate?: string | null;
+};
+/** POST /me/onboarding */
+export type OnboardingInput = { name: string; birthDate: string; appLanguage: AppLanguage };
+/** PATCH /me */
+export type UpdateMeInput = { pushEnabled?: boolean; appLanguage?: AppLanguage };
+
+// ───────────────────────────────────────────── notifications (backend/app/api/notifications.py)
+export type NotificationKind = 'admin' | 'video_ready' | 'video_failed';
+
+export type AppNotification = {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  /** Admin's picture: the card background. */
+  imageUrl: string | null;
+  /** App path to open on tap, e.g. /library or /create/preview?giftId=… */
+  route: string | null;
+  giftId: string | null;
+  read: boolean;
+  /** In the Archived tab (swiped away from the inbox). Missing on an old server = false. */
+  archived?: boolean;
+  createdAt: string;
+};
+
+/** The two lists on the Notifications screen. */
+export type NotificationBox = 'inbox' | 'archived';
+
+/** unreadCount = unread INBOX items (the bell badge). archivedCount = size of the Archived tab. */
+export type NotificationsPage = { items: AppNotification[]; unreadCount: number; archivedCount?: number };
+
+export type Reward =
+  | { kind: 'credit'; credits: number }
+  | { kind: 'discount'; percentOff: number | null; amountOff: number | null; expiresAt: string };
+
+export type ScratchInfo = { state: 'new' | 'won' | 'lost'; reward: Reward | null; prizeHint: string };
+
+export type PopupType = 'scratch' | 'update' | 'info';
+
+export type Popup = {
+  id: string;
+  type: PopupType;
+  title: string;
+  body: string;
+  imageUrl: string | null;
+  ctaLabel: string | null;
+  ctaRoute: string | null;
+  endsAt: string | null;
+  /** Update pop-up that blocks the app (no close button). */
+  force: boolean;
+  storeUrl: string | null;
+  minVersion: string | null;
+  scratch: ScratchInfo | null;
+};
+
+export type ScratchResult = { won: boolean; reward: Reward | null };
+
+export type Voucher = { id: string; label: string; percentOff: number | null; amountOff: number | null; expiresAt: string };
+
+export type Rewards = { freeVideos: number; unlimitedUntil: string | null; vouchers: Voucher[] };
+
+export type DeviceInput = { token: string; platform: 'android' | 'ios'; appVersion: string | null };
 
 export type User = {
   id: string;

@@ -1,49 +1,62 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated from 'react-native-reanimated';
 import { useTemplates } from '@/api/hooks';
-import type { Template, TemplateStyle } from '@/api/types';
+import type { Template } from '@/api/types';
 import {
   AppText,
   Chip,
-  DiyaArt,
-  GradientFill,
+  CollectionBanner,
+  type Collection,
   Icon,
   IconButton,
-  PressableScale,
   Screen,
   SectionHeader,
   TAB_BAR_SPACE,
-  TemplateCard,
+  TemplateGrid,
+  TemplateGridSkeleton,
+  useTemplateGrid,
 } from '@/components';
-import { STYLES } from '@/constants/catalog';
+import { useAutoplayRows } from '@/hooks/useAutoplayRows';
 import { useCategoryTiles } from '@/hooks/useCategoryTiles';
-import { colors, enterUp, fonts, gradients, radius, screenPadding, stagger } from '@/theme';
+import { useT } from '@/i18n';
+import { useFontFamily } from '@/i18n/font';
+import { colors, enterUp, fonts, screenPadding, stagger } from '@/theme';
 
 export default function Explore() {
-  const { width } = useWindowDimensions();
+  const t = useT();
+  const inputFont = useFontFamily(fonts.regular);
   const tiles = useCategoryTiles();
   const [query, setQuery] = useState('');
   const [occasion, setOccasion] = useState<string | undefined>();
-  const [style, setStyle] = useState<TemplateStyle | undefined>();
-  const { data = [], isLoading } = useTemplates({ category: occasion, style, q: query || undefined });
+  const { data = [], isLoading } = useTemplates({ category: occasion, q: query || undefined });
   // Real numbers from the database (the unfiltered list is cached, Home loads the same one).
   const { data: all = [] } = useTemplates();
-  const styleCount = (id: TemplateStyle) => all.filter((t) => t.style === id).length;
-  const shaadi = all.filter((t) => (t.category ?? t.occasion) === 'anniversary');
-  const cardW = (width - screenPadding * 2 - 12) / 2;
-
-  const top = useMemo(() => [...data].sort((a, b) => b.madeCount - a.madeCount), [data]);
-  const open = (t: Template) => router.push({ pathname: '/create/template/[id]', params: { id: t.id } });
+  // Featured card: every live category that has templates, one after another (typewriter title).
+  const collections = useMemo(
+    () =>
+      tiles
+        .filter((o) => !o.soon)
+        .flatMap((o): Collection[] => {
+          if (!all.some((x) => (x.category ?? x.occasion) === o.id)) return [];
+          return [{ id: o.id, title: t.explore.collectionTitles[o.id] ?? o.label, icon: o.icon, colors: o.colors }];
+        }),
+    [tiles, all, t],
+  );
+  const top = data; // the admin's order (same as Home and the Create list)
+  const { cardW, cardH, rowHeights } = useTemplateGrid(top.length);
+  // The row in the middle of the screen plays its previews silently.
+  const autoplay = useAutoplayRows(rowHeights);
+  const open = (tpl: Template) => router.push({ pathname: '/create/template/[id]', params: { id: tpl.id } });
 
   return (
-    <Screen glow="violet" bottomInset={TAB_BAR_SPACE} contentStyle={{ gap: 18 }}>
+    <Screen glow="violet" bottomInset={TAB_BAR_SPACE} contentStyle={{ gap: 18 }} scrollProps={autoplay.scrollProps}>
       <Animated.View entering={enterUp(stagger(0))} style={styles.header}>
         <AppText variant="h1" style={{ flex: 1 }}>
-          Explore
+          {t.explore.title}
         </AppText>
-        <IconButton icon="filter" label="Filters" />
+        <IconButton icon="filter" label={t.explore.filters} />
       </Animated.View>
 
       <Animated.View entering={enterUp(stagger(1))} style={{ paddingHorizontal: screenPadding }}>
@@ -52,11 +65,11 @@ export default function Explore() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search templates, songs, moods"
+            placeholder={t.explore.searchPlaceholder}
             placeholderTextColor={colors.faint}
             selectionColor={colors.pink}
-            style={styles.searchInput}
-            accessibilityLabel="Search templates"
+            style={[styles.searchInput, { fontFamily: inputFont }]}
+            accessibilityLabel={t.explore.searchLabel}
             returnKeyType="search"
           />
           <Icon name="mic" size={18} color={colors.textSecondary} />
@@ -65,81 +78,36 @@ export default function Explore() {
 
       <Animated.View entering={enterUp(stagger(1))}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-          <Chip label="All" selected={!occasion} onPress={() => setOccasion(undefined)} />
+          <Chip label={t.explore.all} selected={!occasion} onPress={() => setOccasion(undefined)} />
           {tiles.filter((o) => !o.soon).map((o) => (
             <Chip key={o.id} label={o.label} selected={occasion === o.id} onPress={() => setOccasion(occasion === o.id ? undefined : o.id)} />
           ))}
         </ScrollView>
       </Animated.View>
 
-      {!query && shaadi.length > 0 ? (
+      {!query && collections.length > 0 ? (
         <Animated.View entering={enterUp(stagger(2))} style={{ paddingHorizontal: screenPadding }}>
-          <PressableScale onPress={() => setOccasion('anniversary')} accessibilityRole="button" accessibilityLabel="Shaadi Season collection">
-            <GradientFill colors={gradients.collection} style={styles.featured}>
-              <View style={styles.diya}>
-                <DiyaArt size={150} />
-              </View>
-              <View style={styles.collectionBadge}>
-                <AppText variant="micro" style={{ color: colors.goldInk, letterSpacing: 0.8 }}>
-                  COLLECTION
-                </AppText>
-              </View>
-              <AppText variant="h2" style={{ marginTop: 6 }}>
-                Shaadi Season
-              </AppText>
-              <AppText variant="caption" style={{ opacity: 0.8 }}>
-                {`${shaadi.length} template${shaadi.length === 1 ? '' : 's'} · from ₹${Math.min(...shaadi.map((t) => t.price))}`}
-              </AppText>
-            </GradientFill>
-          </PressableScale>
+          <CollectionBanner collections={collections} onOpen={setOccasion} />
         </Animated.View>
       ) : null}
 
-      <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12 }}>
-        <SectionHeader title="Shop by style" />
-        <View style={[styles.hRow, { flexDirection: 'row' }]}>
-          {STYLES.map((s) => {
-            const on = style === s.id;
-            return (
-              <PressableScale
-                key={s.id}
-                haptic="selection"
-                onPress={() => setStyle(on ? undefined : s.id)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                style={[styles.styleCard, on && styles.styleOn]}
-              >
-                <GradientFill colors={s.colors} vertical style={styles.styleIcon}>
-                  <Icon name={s.icon} size={18} />
-                </GradientFill>
-                <AppText variant="label" style={{ fontSize: 14, marginTop: 4 }}>
-                  {s.label}
-                </AppText>
-                <AppText variant="caption" color="muted" style={{ fontSize: 11 }}>
-                  {`${styleCount(s.id)} template${styleCount(s.id) === 1 ? '' : 's'}`}
-                </AppText>
-              </PressableScale>
-            );
-          })}
-        </View>
-      </Animated.View>
-
-      <Animated.View entering={enterUp(stagger(4))} style={{ gap: 12 }}>
-        <SectionHeader title={query ? `Results for “${query}”` : 'Top this week'} />
+      <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12 }} onLayout={autoplay.onSectionLayout}>
+        <SectionHeader title={query ? t.explore.resultsFor(query) : t.explore.topThisWeek} />
         {isLoading ? (
-          <ActivityIndicator color={colors.pink} style={{ marginTop: 24 }} />
+          <TemplateGridSkeleton cardW={cardW} cardH={cardH} />
         ) : top.length === 0 ? (
           <AppText variant="bodySm" color="muted" align="center" style={{ marginTop: 16 }}>
-            No templates found. Try another word.
+            {t.explore.noResults}
           </AppText>
         ) : (
-          <View style={styles.grid}>
-            {top.map((t, i) => (
-              <Animated.View key={t.id} entering={enterUp(i * 60)}>
-                <TemplateCard template={t} width={cardW} height={cardW * 1.55} onPress={open} />
-              </Animated.View>
-            ))}
-          </View>
+          <TemplateGrid
+            templates={top}
+            cardW={cardW}
+            cardH={cardH}
+            onPress={open}
+            activeRow={autoplay.activeRow}
+            onLayout={autoplay.onGridLayout}
+          />
         )}
       </Animated.View>
     </Screen>
@@ -161,19 +129,4 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, color: colors.text, fontFamily: fonts.regular, fontSize: 14, paddingVertical: 0 },
   hRow: { paddingHorizontal: screenPadding, gap: 8 },
-  featured: { height: 150, borderRadius: radius.xl + 2, padding: 18, justifyContent: 'flex-end', overflow: 'hidden' },
-  diya: { position: 'absolute', right: -6, top: 0 },
-  collectionBadge: { alignSelf: 'flex-start', backgroundColor: colors.gold, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  styleCard: {
-    flex: 1,
-    borderRadius: radius.lg + 2,
-    padding: 12,
-    gap: 4,
-    backgroundColor: colors.glassSoft,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  styleOn: { borderColor: colors.pink, backgroundColor: 'rgba(255,77,141,0.08)' },
-  styleIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: screenPadding },
 });

@@ -10,7 +10,11 @@ const ITEMS: Item[] = [
   { href: '/users', label: 'Users' },
   { href: '/templates', label: 'Video templates' },
   { href: '/photo-templates', label: 'Photo templates' },
+  { href: '/home-screen', label: 'Home screen' },
+  { href: '/tags', label: 'Tags' },
   { href: '/categories', label: 'Categories' },
+  { href: '/notifications', label: 'Notifications' },
+  { href: '/analyzer', label: 'Video analyzer' },
   { href: '/api-keys', label: 'API keys', superOnly: true },
   { href: '/audit', label: 'Audit log' },
 ];

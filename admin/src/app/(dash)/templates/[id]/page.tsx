@@ -1,3 +1,4 @@
+import { sampleCredits } from '@/lib/unsplash';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireAdmin } from '@/lib/auth';
@@ -9,6 +10,8 @@ import type { LayoutOption } from '@/components/LayoutPicker';
 import type { StudioStatus } from '../actions';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> };
+
+export const maxDuration = 120; // Fix with AI (server action on this page) can take a minute
 
 export default async function EditTemplate({ params, searchParams }: Props) {
   const admin = await requireAdmin();
@@ -25,9 +28,9 @@ export default async function EditTemplate({ params, searchParams }: Props) {
   const studio: StudioStatus = {
     art_status: t.art_status, art_error: t.art_error, preview_status: t.preview_status, preview_error: t.preview_error,
     status: t.status, art_bg_url: templateMediaUrl(t.art_bg_path), preview_url: t.preview_url,
-    preview_type: isImage ? 'image' : 'video',
-    song_status: t.song_status, song_error: t.song_error,
-    song_json: t.song_json ? JSON.stringify(t.song_json, null, 2) : '',
+    preview_type: isImage ? 'image' : 'video', sample_credits: sampleCredits(t.sample_photos, t.photos_max),
+    song_mode: t.song_mode, song_status: t.song_status, song_error: t.song_error,
+    song_url: t.song_mode === 'fixed' ? templateMediaUrl(t.default_song_path) : null,
   };
 
   return (
@@ -44,7 +47,7 @@ export default async function EditTemplate({ params, searchParams }: Props) {
         t={{
           ...(t as TemplateData),
           movie_json: t.movie_json ? JSON.stringify(t.movie_json, null, 2) : '',
-          song_json: t.song_json ? JSON.stringify(t.song_json, null, 2) : '',
+          sample_query: t.sample_query ?? '',
         }}
         categories={cats.data ?? []}
         tiers={tiers.data ?? []}

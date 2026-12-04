@@ -1,0 +1,53 @@
+// Strings for the trim screen (pick the part of an uploaded song). `hi` must have every key of `en` (tsc checks it).
+const en = {
+  title: (sec: number) => `Trim to ${sec} sec`,
+  useThisPart: 'Use this part',
+  yourSong: 'Your song',
+  change: 'Change',
+  couldNotPlay: 'Could not play this file',
+  total: (time: string) => `${time} total`,
+  reading: 'Reading the song…',
+  failedNotice: 'This file could not be played. Tap Change and pick an MP3 or M4A song.',
+  tooShort: (len: string, clipSec: number) => `This song is only ${len} long. The video needs ${clipSec} sec, so please pick a longer song.`,
+  wholeSong: (len: string) => `Your song is ${len}, so the whole song is used.`,
+  pausePreview: 'Pause the preview',
+  playPart: 'Play this part of the song',
+  templateFallback: 'Template',
+  /** "15.0 s · matches video" */
+  lengthBadge: (sec: string) => `${sec} s · matches video`,
+  windowA11y: (time: string) => `Trim window starts at ${time}`,
+  dragHint: 'Drag left or right to choose the part',
+  back1A11y: 'Move back 1 second',
+  forward1A11y: 'Move forward 1 second',
+  autoA11y: 'Auto-pick the chorus',
+  auto: 'Auto-pick chorus',
+  fade: 'Fade in & out',
+  fadeA11y: 'Fade in and out',
+};
+
+const hi: typeof en = {
+  title: (sec) => `${sec} सेकंड में ट्रिम करें`,
+  useThisPart: 'यही हिस्सा लें',
+  yourSong: 'आपका गाना',
+  change: 'बदलें',
+  couldNotPlay: 'यह फ़ाइल नहीं चल पाई',
+  total: (time) => `कुल ${time}`,
+  reading: 'गाना पढ़ा जा रहा है…',
+  failedNotice: 'यह फ़ाइल नहीं चल पाई। “बदलें” पर टैप करें और MP3 या M4A गाना चुनें।',
+  tooShort: (len, clipSec) => `यह गाना सिर्फ़ ${len} का है। वीडियो को ${clipSec} सेकंड चाहिए, इसलिए कोई लंबा गाना चुनें।`,
+  wholeSong: (len) => `आपका गाना ${len} का है, इसलिए पूरा गाना लगेगा।`,
+  pausePreview: 'प्रीव्यू रोकें',
+  playPart: 'गाने का यह हिस्सा चलाएँ',
+  templateFallback: 'टेम्पलेट',
+  lengthBadge: (sec) => `${sec} s · वीडियो जितना`,
+  windowA11y: (time) => `ट्रिम ${time} से शुरू होता है`,
+  dragHint: 'हिस्सा चुनने के लिए बाएँ या दाएँ खींचें',
+  back1A11y: '1 सेकंड पीछे',
+  forward1A11y: '1 सेकंड आगे',
+  autoA11y: 'कोरस अपने-आप चुनें',
+  auto: 'कोरस अपने-आप चुनें',
+  fade: 'फ़ेड इन और आउट',
+  fadeA11y: 'फ़ेड इन और आउट',
+};
+
+export default { en, hi };

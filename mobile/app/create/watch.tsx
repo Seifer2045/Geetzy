@@ -5,11 +5,13 @@ import { useEvent } from 'expo';
 import { StatusBar } from 'expo-status-bar';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { VideoView } from 'expo-video';
+import { useSafeVideoPlayer } from '@/hooks/useSafeVideoPlayer';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTemplate } from '@/api/hooks';
 import type { Template } from '@/api/types';
 import { AppText, Button, IconButton, PlayGlyph, PressableScale } from '@/components';
+import { useT } from '@/i18n';
 import { colors, screenPadding } from '@/theme';
 
 /** "0:07" style time label. */
@@ -17,7 +19,8 @@ const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec 
 
 /** Full-screen sample video of a template. Tap to pause / play, loops, plays with sound. */
 const TemplateVideo = ({ uri, fallbackSec }: { uri: string; fallbackSec: number }) => {
-  const player = useVideoPlayer(uri, (p) => {
+  const tr = useT();
+  const player = useSafeVideoPlayer(uri, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
     p.play();
@@ -34,7 +37,7 @@ const TemplateVideo = ({ uri, fallbackSec }: { uri: string; fallbackSec: number 
   const progress = Math.min(1, Math.max(0, currentTime / duration));
 
   if (status === 'error') {
-    return <Message text="Could not play this preview. Please check your internet and try again." onRetry={() => player.replace(uri)} />;
+    return <Message text={tr.create.playError} onRetry={() => player.replace(uri)} />;
   }
 
   return (
@@ -44,7 +47,7 @@ const TemplateVideo = ({ uri, fallbackSec }: { uri: string; fallbackSec: number 
         style={StyleSheet.absoluteFill}
         scaleTo={1}
         accessibilityRole="button"
-        accessibilityLabel={isPlaying ? 'Pause preview' : 'Play preview'}
+        accessibilityLabel={isPlaying ? tr.create.pausePreview : tr.create.playPreview}
       >
         <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
         {status !== 'readyToPlay' ? (
@@ -77,16 +80,20 @@ const Progress = ({ progress, current, total }: { progress: number; current: num
   );
 };
 
-const Message = ({ text, onRetry }: { text: string; onRetry?: () => void }) => (
-  <View style={[styles.center, { paddingHorizontal: screenPadding * 2, gap: 16 }]}>
-    <AppText variant="body" align="center" color="muted">
-      {text}
-    </AppText>
-    {onRetry ? <Button label="Try again" variant="glass" onPress={onRetry} /> : null}
-  </View>
-);
+const Message = ({ text, onRetry }: { text: string; onRetry?: () => void }) => {
+  const tr = useT();
+  return (
+    <View style={[styles.center, { paddingHorizontal: screenPadding * 2, gap: 16 }]}>
+      <AppText variant="body" align="center" color="muted">
+        {text}
+      </AppText>
+      {onRetry ? <Button label={tr.common.tryAgain} variant="glass" onPress={onRetry} /> : null}
+    </View>
+  );
+};
 
 const Body = ({ t }: { t: Template }) => {
+  const tr = useT();
   const url = t.previewUrl?.startsWith('http') ? t.previewUrl : null; // mock data has no real file
   if (!url) {
     return (
@@ -94,18 +101,19 @@ const Body = ({ t }: { t: Template }) => {
         <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
         {t.thumbUrl ? <Image source={{ uri: t.thumbUrl }} contentFit="contain" style={StyleSheet.absoluteFill} /> : null}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
-        <Message text="The sample preview for this template is not ready yet." />
+        <Message text={tr.create.previewNotReady} />
       </>
     );
   }
   if (t.previewType === 'image') {
-    return <Image source={{ uri: url }} contentFit="contain" style={StyleSheet.absoluteFill} accessibilityLabel={`${t.name} sample`} />;
+    return <Image source={{ uri: url }} contentFit="contain" style={StyleSheet.absoluteFill} accessibilityLabel={tr.create.sample(t.name)} />;
   }
   return <TemplateVideo uri={url} fallbackSec={t.durationSec} />;
 };
 
 export default function WatchTemplate() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const tr = useT();
   const insets = useSafeAreaInsets();
   const { data: t, isLoading } = useTemplate(id);
   const [ready, setReady] = useState(false);
@@ -126,10 +134,10 @@ export default function WatchTemplate() {
       ) : t ? (
         <Body t={t} />
       ) : (
-        <Message text="This template could not be found." />
+        <Message text={tr.create.notFound} />
       )}
       <View style={[styles.top, { top: insets.top + 12 }]}>
-        <IconButton icon="close" label="Close preview" size={40} tone="dark" onPress={() => router.back()} />
+        <IconButton icon="close" label={tr.create.closePreview} size={40} tone="dark" onPress={() => router.back()} />
         {t ? (
           <AppText variant="label" numberOfLines={1} style={{ flex: 1 }}>
             {t.name}

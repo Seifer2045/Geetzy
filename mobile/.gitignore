@@ -15,3 +15,7 @@ ios/
 npm-debug.*
 yarn-error.*
 .DS_Store
+
+# Firebase app config (push notifications): see docs/PUSH_SETUP.md
+google-services.json
+GoogleService-Info.plist

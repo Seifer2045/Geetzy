@@ -1,8 +1,21 @@
-import { useState, type ReactNode } from 'react';
-import { Alert, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { router } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
-import Animated from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LayoutAnimationConfig,
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useMakeSongDraft, useTemplate } from '@/api/hooks';
 import type { Trait } from '@/api/types';
@@ -19,15 +32,21 @@ import {
   Screen,
   Segmented,
   SongPlayer,
+  StepRail,
+  StepSlide,
   StickyFooter,
   STICKY_FOOTER_SPACE,
   TopBar,
+  showAlert,
+  type IconName,
 } from '@/components';
 import { env } from '@/config/env';
 import { LANGUAGES, MAX_IDEA, MAX_TRAITS, MOODS, MUSIC_STYLES, RELATIONSHIPS, SINGERS, TRAITS } from '@/constants/catalog';
 import { useStartGift } from '@/hooks/useStartGift';
-import { useCreateFlow } from '@/store/createFlow';
-import { colors, enterUp, exitUp, fonts, gradients, radius, screenPadding, stagger } from '@/theme';
+import { useFontFamily } from '@/i18n/font';
+import { useT, type Messages } from '@/i18n';
+import { giftWords, useCreateFlow } from '@/store/createFlow';
+import { colors, enterUp, exitUp, fonts, gradients, layout, radius, screenPadding, spacing, stagger } from '@/theme';
 import { formatTime } from '@/utils/format';
 import { songTitle } from '@/utils/lyrics';
 
@@ -67,43 +86,233 @@ const Radio = ({ on }: { on: boolean }) => (
 );
 
 // ---------------------------------------------------------------- AI song panel
-// ONE personal song per video: the user picks the details, presses "Make my song", listens, and the SAME song goes into the video.
-const Section = ({ title, hint, right, children }: { title: string; hint?: string; right?: string; children: ReactNode }) => (
-  <GlassCard tone="soft" padding={16} style={{ gap: 12 }}>
-    <View style={styles.sectionHead}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="label" style={{ fontSize: 14 }}>
-          {title}
-        </AppText>
-        {hint ? (
-          <AppText variant="caption" color="muted">
-            {hint}
-          </AppText>
-        ) : null}
-      </View>
-      {right ? (
-        <AppText variant="caption" color="muted">
-          {right}
-        </AppText>
-      ) : null}
-    </View>
-    {children}
-  </GlassCard>
+// ONE personal song per video, set up in four short steps shown ONE AT A TIME: the footer button says "Next"
+// and slides the next step in from the right; on the last step it says "Make my song". Every step has defaults.
+// The user listens, and the SAME song goes into the video.
+// `key` = the step's rail label in t.song.steps (looked up at render, so it follows the app language).
+const STEPS: { key: 'about' | 'sound' | 'feel' | 'idea'; icon: IconName }[] = [
+  { key: 'about', icon: 'user' },
+  { key: 'sound', icon: 'music' },
+  { key: 'feel', icon: 'smile' },
+  { key: 'idea', icon: 'sparkle' },
+];
+const STEP_COUNT = STEPS.length;
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const labelOf = <T extends string>(list: { id: T; label: string }[], id: T | null) => list.find((x) => x.id === id)?.label;
+
+// Every choice is needed except the idea (step 4). Language, mood and singer always have a value;
+// "Who is X to you?" (not for "For me"), at least one trait and a music style must be picked.
+type Missing = 'relationship' | 'traits' | 'musicStyle' | null;
+type Choices = { forWhom: string | null; relationship: unknown; traits: unknown[]; musicStyle: unknown };
+const missingIn = (i: number, f: Choices): Missing => {
+  if (i === 0) {
+    if (f.forWhom !== 'me' && !f.relationship) return 'relationship';
+    if (f.traits.length === 0) return 'traits';
+  }
+  if (i === 1 && !f.musicStyle) return 'musicStyle';
+  return null;
+};
+/** First step with a missing choice (-1 = everything needed is filled). */
+const firstMissingStep = (f: Choices) => [0, 1, 2].find((i) => missingIn(i, f) !== null) ?? -1;
+const missingText = (t: Messages['song'], m: Missing, short: string, forSelf: boolean) =>
+  m === 'relationship'
+    ? t.missingRelationship(short)
+    : m === 'traits'
+      ? forSelf
+        ? t.missingTraitsSelf
+        : t.missingTraits(short)
+      : t.missingMusicStyle;
+
+/** Small shake that points at a missing choice after "Next" was tapped too early. */
+const Shake = ({ trigger, on, children }: { trigger: number; on: boolean; children: React.ReactNode }) => {
+  const x = useSharedValue(0);
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    if (!on || trigger === 0 || reduce) return;
+    x.value = withSequence(withTiming(-7, { duration: 55 }), withTiming(7, { duration: 80 }), withTiming(-4, { duration: 70 }), withTiming(0, { duration: 70 }));
+  }, [trigger]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  return <Animated.View style={[styles.group, style]}>{children}</Animated.View>;
+};
+
+/**
+ * Sentence-case group label. Right side: a green tick once the choice is made (with an optional count),
+ * otherwise what to pick ("Pick one"), pink when the user tried to go on without it.
+ */
+const GroupHead = ({ title, done, need, count, attention = false }: { title: string; done?: boolean; need?: string; count?: string; attention?: boolean }) => (
+  <View style={styles.groupHead}>
+    <AppText variant="label" style={styles.question} accessibilityRole="header">
+      {title}
+    </AppText>
+    {count ? (
+      <AppText variant="caption" color="faint">
+        {count}
+      </AppText>
+    ) : null}
+    {done ? (
+      <Icon name="check" size={14} strokeWidth={2.8} color={colors.success} />
+    ) : need ? (
+      <AppText variant="caption" style={{ color: attention ? colors.pinkSoft : colors.faint }}>
+        {need}
+      </AppText>
+    ) : null}
+  </View>
 );
 
-type PanelProps = { making: boolean; error: string };
+type PanelProps = {
+  making: boolean;
+  error: string;
+  active: number;
+  reached: number;
+  onSelect: (i: number) => void;
+  /** Slide direction shared with the footer buttons (+1 next, -1 back). */
+  dir: SharedValue<number>;
+  /** Grows each time "Next" is tapped with a choice missing: shakes that group. */
+  nudge: number;
+  /** The user tried to leave this step with a choice missing: the "Pick …" notes turn pink. */
+  attention: boolean;
+};
 
-const AiSongPanel = ({ making, error }: PanelProps) => {
+const AiSongPanel = ({ making, error, active, reached, onSelect, dir, nudge, attention }: PanelProps) => {
+  const tr = useT();
+  const t = tr.song;
+  const inputFont = useFontFamily(fonts.medium);
   const flow = useCreateFlow();
   const { width } = useWindowDimensions();
-  const name = flow.recipientName.trim() || 'them';
-  const title = songTitle(flow.recipientName.trim() || 'Priya', flow.occasion);
+  const words = giftWords(flow);
+  const name = words.recipientName || t.them;
+  const short = clip(name, 14);
+  const title = songTitle(words.recipientName || 'Priya', flow.occasion);
   const locked = flow.songDraft !== null;
   const traitsFull = flow.traits.length >= MAX_TRAITS;
 
   const toggleTrait = (t: Trait) => {
     if (flow.traits.includes(t)) flow.set({ traits: flow.traits.filter((x) => x !== t) });
     else if (!traitsFull) flow.set({ traits: [...flow.traits, t] });
+  };
+
+  const missing = missingIn(active, flow);
+  const titles = [words.forSelf ? t.aboutYou : t.aboutName(short), t.languageStyle, t.moodSinger, t.yourIdea];
+  const helpers = [words.forSelf ? t.helperSelf : t.helperName(short), t.helperSound, t.helperFeel, t.helperIdea];
+  const summaries = [
+    [!words.forSelf ? labelOf(RELATIONSHIPS, flow.relationship) : undefined, flow.traits.map((x) => labelOf(TRAITS, x)).join(', ')]
+      .filter(Boolean)
+      .join(', ') || t.notAdded,
+    `${labelOf(LANGUAGES, flow.language)}, ${labelOf(MUSIC_STYLES, flow.musicStyle) ?? t.templateStyle}`,
+    t.moodSingerSummary(labelOf(MOODS, flow.mood) ?? '', labelOf(SINGERS, flow.singer) ?? ''),
+    flow.idea.trim() || t.notAdded,
+  ];
+  const meta = `${labelOf(LANGUAGES, flow.language)} · ${labelOf(MOODS, flow.mood)} · ${labelOf(SINGERS, flow.singer)} · 0:15`;
+  const forLine = words.forSelf ? t.forYou(words.recipientName || '—') : t.forFrom(words.recipientName || '—', words.senderName || '—');
+
+  const stepBody = (i: number) => {
+    if (i === 0) {
+      return (
+        <>
+          {!words.forSelf ? (
+            <Shake trigger={nudge} on={missing === 'relationship'}>
+              <GroupHead title={t.whoIs(short)} done={Boolean(flow.relationship)} need={t.pickOne} attention={attention && missing === 'relationship'} />
+              <View style={styles.wrap}>
+                {RELATIONSHIPS.map((r) => (
+                  <Chip key={r.id} label={r.label} selected={flow.relationship === r.id} onPress={() => flow.set({ relationship: r.id })} />
+                ))}
+              </View>
+            </Shake>
+          ) : null}
+          <Shake trigger={nudge} on={missing === 'traits'}>
+            <GroupHead
+              title={words.forSelf ? t.whatLikeSelf : t.whatLike(short)}
+              done={flow.traits.length > 0}
+              count={flow.traits.length > 0 ? `${flow.traits.length}/${MAX_TRAITS}` : undefined}
+              need={t.pickRange(MAX_TRAITS)}
+              attention={attention && missing === 'traits'}
+            />
+            <View style={styles.wrap}>
+              {TRAITS.map((x) => (
+                <Chip key={x.id} label={x.label} selected={flow.traits.includes(x.id)} onPress={() => toggleTrait(x.id)} />
+              ))}
+            </View>
+          </Shake>
+        </>
+      );
+    }
+    if (i === 1) {
+      return (
+        <>
+          <View style={styles.group}>
+            <GroupHead title={t.language} done />
+            <View style={styles.wrap}>
+              {LANGUAGES.map((l) => (
+                <Chip key={l.id} label={l.label} selected={flow.language === l.id} onPress={() => flow.set({ language: l.id })} />
+              ))}
+            </View>
+          </View>
+          <Shake trigger={nudge} on={missing === 'musicStyle'}>
+            <GroupHead title={t.musicStyle} done={Boolean(flow.musicStyle)} need={t.pickOne} attention={attention && missing === 'musicStyle'} />
+            <View style={styles.wrap}>
+              {MUSIC_STYLES.map((m) => (
+                <Chip key={m.id} label={m.label} selected={flow.musicStyle === m.id} onPress={() => flow.set({ musicStyle: m.id })} />
+              ))}
+            </View>
+          </Shake>
+        </>
+      );
+    }
+    if (i === 2) {
+      return (
+        <>
+          <View style={styles.group}>
+            <GroupHead title={t.mood} done />
+            <View style={styles.moodRow} accessibilityRole="radiogroup">
+              {MOODS.map((m) => {
+                const on = flow.mood === m.id;
+                return (
+                  <PressableScale
+                    key={m.id}
+                    onPress={() => flow.set({ mood: m.id })}
+                    haptic="selection"
+                    style={[styles.mood, on && styles.moodOn]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={t.moodA11y(m.label)}
+                  >
+                    <Icon name={m.icon} size={20} color={on ? colors.text : colors.textSecondary} />
+                    <AppText variant="caption" style={{ color: on ? colors.text : colors.textSecondary }}>
+                      {m.label}
+                    </AppText>
+                  </PressableScale>
+                );
+              })}
+            </View>
+          </View>
+          <View style={styles.group}>
+            <GroupHead title={t.singer} done />
+            <Segmented size="sm" value={flow.singer} onChange={(v) => flow.set({ singer: v })} options={SINGERS.map((x) => ({ value: x.id, label: x.label }))} />
+          </View>
+        </>
+      );
+    }
+    return (
+      <View style={styles.group}>
+        <GroupHead title={t.yourIdea} count={`${flow.idea.length}/${MAX_IDEA}`} />
+        <View style={styles.ideaField}>
+          <TextInput
+            value={flow.idea}
+            onChangeText={(v) => flow.set({ idea: v })}
+            placeholder={t.ideaPlaceholder}
+            placeholderTextColor={colors.faint}
+            selectionColor={colors.pink}
+            multiline
+            maxLength={MAX_IDEA}
+            style={[styles.ideaInput, { fontFamily: inputFont }]}
+            accessibilityLabel={t.ideaA11y}
+          />
+        </View>
+        <AppText variant="caption" color="faint">
+          {t.noNames}
+        </AppText>
+      </View>
+    );
   };
 
   return (
@@ -113,38 +322,38 @@ const AiSongPanel = ({ making, error }: PanelProps) => {
         <GradientFill colors={gradients.player} style={StyleSheet.absoluteFill} />
         <View style={styles.playerShine} />
         <View style={styles.playerHead}>
-          <Cover size={56} colors={gradients.brand} />
-          <View style={{ flex: 1 }}>
+          <Cover size={48} colors={gradients.brand} />
+          <View style={{ flex: 1, gap: 2 }}>
             <AppText variant="label" style={{ fontSize: 15 }} numberOfLines={1}>
               {title}
             </AppText>
-            <AppText variant="caption" color="muted">
-              {`${LANGUAGES.find((l) => l.id === flow.language)?.label} · ${MOODS.find((m) => m.id === flow.mood)?.label} · ${SINGERS.find((x) => x.id === flow.singer)?.label} · 0:15`}
+            <AppText variant="caption" color="muted" numberOfLines={1}>
+              {meta}
             </AppText>
           </View>
         </View>
         {flow.songDraft ? (
           <>
-            <SongPlayer uri={flow.songDraft.audioUrl} durationSec={flow.songDraft.durationSec} width={width - screenPadding * 2 - 34} />
-            <View style={styles.generating}>
-              <Icon name="check" size={18} color={colors.success} />
-              <AppText variant="caption" color="textSecondary" style={{ flex: 1 }}>
-                Your song is ready. This is the song your video will use. One song per video.
+            <SongPlayer uri={flow.songDraft.audioUrl} durationSec={flow.songDraft.durationSec} width={width - screenPadding * 2 - 30} />
+            <View style={styles.playerNote}>
+              <Icon name="check" size={14} color={colors.success} strokeWidth={2.6} />
+              <AppText variant="caption" style={{ flex: 1, color: colors.success }}>
+                {t.songReady}
               </AppText>
             </View>
           </>
         ) : making ? (
-          <View style={styles.generating}>
-            <Lottie name="equalizer" style={{ width: 44, height: 44 }} />
-            <AppText variant="caption" color="textSecondary" style={{ flex: 1 }}>
-              {`Writing and singing a song for ${name}… about 30 seconds.`}
+          <View style={styles.playerNote}>
+            <Lottie name="equalizer" style={{ width: 36, height: 36 }} />
+            <AppText variant="caption" color="textSecondary" style={{ flex: 1 }} accessibilityLiveRegion="polite">
+              {t.writing(name)}
             </AppText>
           </View>
         ) : (
-          <View style={styles.generating}>
-            <Icon name="music" size={18} color={colors.pinkSoft} />
+          <View style={styles.playerNote}>
+            <Icon name="music" size={14} color={colors.pinkSoft} />
             <AppText variant="caption" color="textSecondary" style={{ flex: 1 }}>
-              Pick the details below, then press “Make my song”. You can listen before the video is made.
+              {t.threeChoices}
             </AppText>
           </View>
         )}
@@ -155,85 +364,51 @@ const AiSongPanel = ({ making, error }: PanelProps) => {
         ) : null}
       </View>
 
-      {/* Details from the earlier screen */}
-      <Section title="Song details" hint="From the details you entered. We use them in the lyrics.">
-        <View style={{ gap: 6 }}>
-          <AppText variant="body">{`For ${flow.recipientName.trim() || '—'}  ·  from ${flow.senderName.trim() || '—'}`}</AppText>
-          <AppText variant="caption" color="muted">
-            {flow.funFact.trim() ? `Fun fact: ${flow.funFact.trim()}` : 'No fun fact added'}
+      {/* Who it is for + where the user is */}
+      <View style={styles.railBlock}>
+        <View style={styles.forRow}>
+          <AppText variant="caption" color="textSecondary" style={{ flex: 1 }} numberOfLines={1}>
+            {forLine}
           </AppText>
+          {!locked ? (
+            <PressableScale onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.editA11y}>
+              <AppText variant="caption" color="pinkSoft" style={{ fontFamily: fonts.semibold }}>
+                {t.edit}
+              </AppText>
+            </PressableScale>
+          ) : null}
         </View>
-        {!locked ? <Button variant="glass" label="Edit details" onPress={() => router.back()} /> : null}
-      </Section>
-
-      <View style={{ gap: 14, opacity: locked ? 0.5 : 1 }} pointerEvents={locked ? 'none' : 'auto'}>
-        <Section title={`Who is ${name} to you?`}>
-          <View style={styles.wrap}>
-            {RELATIONSHIPS.map((r) => (
-              <Chip key={r.id} label={r.label} selected={flow.relationship === r.id} onPress={() => flow.set({ relationship: flow.relationship === r.id ? null : r.id })} />
-            ))}
-          </View>
-        </Section>
-
-        <Section title={`What is ${name} like?`} hint={`Pick up to ${MAX_TRAITS}`} right={`${flow.traits.length}/${MAX_TRAITS}`}>
-          <View style={styles.wrap}>
-            {TRAITS.map((t) => (
-              <Chip key={t.id} label={t.label} selected={flow.traits.includes(t.id)} onPress={() => toggleTrait(t.id)} />
-            ))}
-          </View>
-        </Section>
-
-        <Section title="Language">
-          <View style={styles.wrap}>
-            {LANGUAGES.map((l) => (
-              <Chip key={l.id} label={l.label} selected={flow.language === l.id} onPress={() => flow.set({ language: l.id })} />
-            ))}
-          </View>
-        </Section>
-
-        <Section title="Music style" hint="Leave empty to use the template’s own style">
-          <View style={styles.wrap}>
-            {MUSIC_STYLES.map((m) => (
-              <Chip key={m.id} label={m.label} selected={flow.musicStyle === m.id} onPress={() => flow.set({ musicStyle: flow.musicStyle === m.id ? null : m.id })} />
-            ))}
-          </View>
-        </Section>
-
-        <Section title="Mood">
-          <View style={styles.wrap}>
-            {MOODS.map((m) => (
-              <Chip key={m.id} label={m.label} icon={m.icon} selected={flow.mood === m.id} onPress={() => flow.set({ mood: m.id })} />
-            ))}
-          </View>
-        </Section>
-
-        <Section title="Singer">
-          <View style={styles.wrap}>
-            {SINGERS.map((x) => (
-              <Chip key={x.id} label={x.label} selected={flow.singer === x.id} onPress={() => flow.set({ singer: x.id })} />
-            ))}
-          </View>
-        </Section>
-
-        <Section title="Your own idea (optional)" hint="Example: make it funny and mention our Goa trip" right={`${flow.idea.length}/${MAX_IDEA}`}>
-          <View style={styles.ideaField}>
-            <TextInput
-              value={flow.idea}
-              onChangeText={(v) => flow.set({ idea: v })}
-              placeholder="Tell us anything special for the song"
-              placeholderTextColor={colors.faint}
-              selectionColor={colors.pink}
-              multiline
-              maxLength={MAX_IDEA}
-              style={styles.ideaInput}
-              accessibilityLabel="Your own idea for the song"
-            />
-          </View>
-          <AppText variant="caption" color="muted">
-            Please do not use singer, song or film names.
-          </AppText>
-        </Section>
+        <StepRail steps={STEPS.map((s) => t.steps[s.key])} active={locked ? STEP_COUNT - 1 : active} reached={reached} complete={locked} onSelect={making ? undefined : onSelect} />
       </View>
+
+      {/* One step at a time: a new key slides the old card out and the new one in from the side */}
+      <LayoutAnimationConfig skipEntering>
+        {locked ? (
+          <StepSlide key="recap" dir={dir} title={t.recapTitle} helper={t.recapHelper}>
+            <View style={styles.recap}>
+              {STEPS.map((s, i) => (
+                <View key={s.key} style={styles.recapRow}>
+                  <View style={styles.recapIcon}>
+                    <Icon name={s.icon} size={16} color={colors.pinkSoft} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <AppText variant="caption" color="muted">
+                      {titles[i]}
+                    </AppText>
+                    <AppText variant="body" numberOfLines={2}>
+                      {summaries[i]}
+                    </AppText>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </StepSlide>
+        ) : (
+          <StepSlide key={`step-${active}`} dir={dir} eyebrow={tr.common.stepOf(active + 1, STEP_COUNT)} title={titles[active] ?? ''} helper={helpers[active]} busy={making}>
+            {stepBody(active)}
+          </StepSlide>
+        )}
+      </LayoutAnimationConfig>
     </Animated.View>
   );
 };
@@ -243,6 +418,7 @@ const AiSongPanel = ({ making, error }: PanelProps) => {
 const recentDeviceAudio = env.useMock ? sampleDeviceAudio : [];
 
 const UploadPanel = () => {
+  const t = useT().song;
   const flow = useCreateFlow();
 
   const browse = async () => {
@@ -251,30 +427,30 @@ const UploadPanel = () => {
     const file = res.assets[0];
     if (!file) return;
     if ((file.size ?? 0) > MAX_MB * 1024 * 1024) {
-      Alert.alert('File too large', `Please choose a song under ${MAX_MB} MB.`);
+      showAlert(t.fileTooLarge, t.fileTooLargeBody(MAX_MB), undefined, { tone: 'warning' });
       return;
     }
-    // Real duration comes from the server (ffprobe) after upload; assume 3 min for the trimmer now.
-    flow.set({ upload: { name: file.name, uri: file.uri, durationSec: 180 }, trimStartSec: 0 });
+    // 0 = not known yet: the trim screen loads the file and saves its real length.
+    flow.set({ upload: { name: file.name, uri: file.uri, durationSec: 0 }, trimStartSec: 0 });
   };
 
   return (
-    <Animated.View entering={enterUp(0)} exiting={exitUp} style={{ gap: 16 }}>
+    <Animated.View entering={enterUp(0)} exiting={exitUp} style={{ gap: 12 }}>
       <View style={styles.dropzone}>
         <GradientFill style={styles.uploadIcon}>
           <Icon name="upload" size={24} strokeWidth={2.2} />
         </GradientFill>
         <AppText variant="label" style={{ fontSize: 15, marginTop: 4 }}>
-          Choose a song from your phone
+          {t.chooseFromPhone}
         </AppText>
-        <AppText variant="caption" color="muted" style={{ fontFamily: 'Inter_400Regular' }}>
-          {`MP3, M4A, WAV, AAC · up to ${MAX_MB} MB`}
+        <AppText variant="caption" color="muted" style={{ fontFamily: fonts.regular }}>
+          {t.formats(MAX_MB)}
         </AppText>
-        <Button variant="glass" label="Browse files" onPress={browse} style={{ marginTop: 8 }} />
-        <PressableScale onPress={() => Alert.alert('Coming soon', 'Voice messages will be available in the next update.')} style={styles.record}>
+        <Button variant="glass" label={t.browse} onPress={browse} style={{ marginTop: 8 }} />
+        <PressableScale onPress={() => showAlert(t.comingSoon, t.voiceSoon)} style={styles.record}>
           <Icon name="mic" size={15} color={colors.pinkSoft} />
           <AppText variant="label" color="pinkSoft" style={{ fontSize: 12 }}>
-            or record a voice message
+            {t.recordVoice}
           </AppText>
         </PressableScale>
       </View>
@@ -283,7 +459,7 @@ const UploadPanel = () => {
       <>
       <View style={styles.listHead}>
         <AppText variant="title" style={{ fontSize: 15 }}>
-          {flow.upload && !recentDeviceAudio.some((a) => a.name === flow.upload?.name) ? 'Selected' : 'Recent on this phone'}
+          {flow.upload && !recentDeviceAudio.some((a) => a.name === flow.upload?.name) ? t.selected : t.recentOnPhone}
         </AppText>
       </View>
       <GlassCard tone="soft" padding={4} rounded={radius.lg + 2}>
@@ -295,7 +471,7 @@ const UploadPanel = () => {
                 {flow.upload.name}
               </AppText>
               <AppText variant="caption" color="muted">
-                From your files
+                {t.fromFiles}
               </AppText>
             </View>
             <Radio on />
@@ -318,7 +494,7 @@ const UploadPanel = () => {
                 <AppText variant="body" numberOfLines={1}>
                   {a.name}
                 </AppText>
-                <AppText variant="caption" color="muted" style={{ fontFamily: 'Inter_400Regular' }}>
+                <AppText variant="caption" color="muted" style={{ fontFamily: fonts.regular }}>
                   {`${formatTime(a.durationSec)} · ${a.sizeMb} MB`}
                 </AppText>
               </View>
@@ -333,18 +509,117 @@ const UploadPanel = () => {
   );
 };
 
+// ---------------------------------------------------------------- Template song panel ('fixed')
+// The template has its own song (made once for everyone). The user can keep it or switch to "My song".
+const TemplateSongPanel = ({
+  uri,
+  title,
+  durationSec,
+  startSec = 0,
+  speaksName = false,
+}: {
+  uri: string | null | undefined;
+  title: string;
+  durationSec: number;
+  startSec?: number;
+  speaksName?: boolean;
+}) => {
+  const t = useT().song;
+  const { width } = useWindowDimensions();
+  return (
+    <Animated.View entering={enterUp(0)} exiting={exitUp} style={{ gap: 14 }}>
+      <View style={styles.playerCard}>
+        <GradientFill colors={gradients.player} style={StyleSheet.absoluteFill} />
+        <View style={styles.playerShine} />
+        <View style={styles.playerHead}>
+          <Cover size={56} colors={gradients.brand} />
+          <View style={{ flex: 1 }}>
+            <AppText variant="label" style={{ fontSize: 15 }} numberOfLines={1}>
+              {title}
+            </AppText>
+            <AppText variant="caption" color="muted">
+              {t.madeForTemplate(formatTime(durationSec))}
+            </AppText>
+          </View>
+        </View>
+        {uri ? <SongPlayer uri={uri} durationSec={durationSec} startSec={startSec} width={width - screenPadding * 2 - 34} /> : null}
+        {speaksName ? (
+          <View style={styles.generating}>
+            <Icon name="mic" size={18} color={colors.pinkSoft} />
+            <AppText variant="caption" color="textSecondary" style={{ flex: 1 }}>
+              {t.nameSpoken}
+            </AppText>
+          </View>
+        ) : null}
+      </View>
+      <GlassCard tone="soft" padding={16} style={styles.swapHint}>
+        <Icon name="upload" size={16} color={colors.muted} />
+        <AppText variant="caption" color="muted" style={{ flex: 1 }}>
+          {t.swapHint}
+        </AppText>
+      </GlassCard>
+    </Animated.View>
+  );
+};
+
 // ---------------------------------------------------------------- Screen
 export default function Song() {
+  const tr = useT();
+  const t = tr.song;
   const flow = useCreateFlow();
   const { start, isPending, uploading, uploadProgress } = useStartGift();
 
   const { data: tpl } = useTemplate(flow.templateId ?? undefined);
   const makeSong = useMakeSongDraft();
   const [songError, setSongError] = useState('');
+  // Guided steps of the AI panel: one step on screen at a time.
+  const [active, setActive] = useState(0);
+  /** Highest step the user has reached (those can be opened again from the rail). */
+  const [reached, setReached] = useState(0);
+  /** +1 = the next step comes in from the right, -1 = going back (in from the left). Read by the slide animations. */
+  const dir = useSharedValue(1);
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  const isLast = active === STEP_COUNT - 1;
+  // Required choices: "Next" only moves on when this step is filled; the rail never skips past an unfilled step.
+  const forSelf = flow.forWhom === 'me';
+  const missing = missingIn(active, flow);
+  const firstMissing = firstMissingStep(flow);
+  const reachable = firstMissing < 0 ? reached : Math.min(reached, firstMissing);
+  const [nudge, setNudge] = useState(0);
+  /** Step on which "Next" was tapped too early (its "Pick …" notes and the footer hint turn pink). */
+  const [triedOn, setTriedOn] = useState(-1);
+  const short = clip(giftWords(flow).recipientName || t.them, 14);
+
+  const go = (i: number) => {
+    if (i === active || i < 0 || i >= STEP_COUNT) return;
+    dir.value = i > active ? 1 : -1;
+    setActive(i);
+    setReached((r) => Math.max(r, i));
+    setTriedOn(-1);
+    // A tall step must not open half-way down the page.
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
+  /** Points at what is missing: pink notes, a shake on that group and a warning buzz. */
+  const flagMissing = () => {
+    setTriedOn(active);
+    setNudge((n) => n + 1);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+  };
+
+  const onNext = () => {
+    if (missing) flagMissing();
+    else go(active + 1);
+  };
 
   const onMakeSong = () => {
     if (!flow.templateId) {
-      Alert.alert('Pick a template first');
+      showAlert(t.pickTemplateFirst, undefined, undefined, { tone: 'warning' });
+      return;
+    }
+    // A choice was cleared on an earlier step (after going back): slide back to that step first.
+    if (firstMissing >= 0) {
+      go(firstMissing);
       return;
     }
     setSongError('');
@@ -352,28 +627,38 @@ export default function Song() {
       {
         draftId: flow.draftId,
         templateId: flow.templateId,
-        recipientName: flow.recipientName.trim(),
-        senderName: flow.senderName.trim(),
-        funFact: flow.funFact.trim(),
+        ...giftWords(flow),
         mood: flow.mood,
         singer: flow.singer,
-        prefs: { language: flow.language, musicStyle: flow.musicStyle, relationship: flow.relationship, traits: flow.traits, idea: flow.idea.trim() },
+        prefs: {
+          language: flow.language,
+          musicStyle: flow.musicStyle,
+          relationship: flow.forWhom === 'me' ? null : flow.relationship,
+          traits: flow.traits,
+          idea: flow.idea.trim(),
+        },
       },
       {
-        onSuccess: (draft) => flow.set({ songDraft: draft }),
-        onError: (e) => setSongError(e instanceof Error ? e.message : 'We could not make the song. Please try again.'),
+        onSuccess: (draft) => {
+          dir.value = 1;
+          flow.set({ songDraft: draft });
+          scrollRef.current?.scrollTo({ y: 0, animated: true });
+        },
+        onError: (e) => setSongError(e instanceof Error ? e.message : t.songFailed),
       },
     );
   };
-  const mode = tpl?.songMode ?? 'both';
-  // A template can allow only an AI song or only the user's own song.
-  const isUpload = mode === 'upload' || (mode !== 'ai' && flow.songSource === 'upload');
+  const mode = tpl?.songMode ?? 'ai';
+  // ai = personal AI song only · upload = own song only · fixed = the template's song, or the user's own song.
+  const isUpload = mode === 'upload' || (mode === 'fixed' && flow.songSource === 'upload');
+  const templateSong = mode === 'fixed' && !isUpload;
 
   return (
     <Screen
+      scrollRef={scrollRef}
       glow="violet"
-      bottomInset={STICKY_FOOTER_SPACE + (isUpload ? 40 : 0)}
-      contentStyle={{ gap: 16 }}
+      bottomInset={STICKY_FOOTER_SPACE + (isUpload ? 40 : !templateSong && !flow.songDraft && missing ? 26 : 0)}
+      contentStyle={{ gap: 12 }}
       footer={
         <StickyFooter>
           {isUpload ? (
@@ -381,16 +666,62 @@ export default function Song() {
               <PressableScale onPress={() => flow.set({ rightsConfirmed: !flow.rightsConfirmed })} style={styles.rights} scaleTo={0.99} accessibilityRole="checkbox" accessibilityState={{ checked: flow.rightsConfirmed }}>
                 <Checkbox checked={flow.rightsConfirmed} />
                 <AppText variant="caption" color="textSecondary" style={{ flex: 1 }}>
-                  I own this song or have permission to use it.
+                  {t.rights}
                 </AppText>
               </PressableScale>
-              <Button label="Next: trim song" disabled={!flow.upload || !flow.rightsConfirmed} onPress={() => router.push('/create/trim')} />
+              <Button label={t.nextTrim} disabled={!flow.upload || !flow.rightsConfirmed} onPress={() => router.push('/create/trim')} />
             </>
+          ) : templateSong ? (
+            <Button
+              label={uploading ? t.uploading(Math.round(uploadProgress * 100)) : t.useSong}
+              loading={isPending && !uploading}
+              disabled={isPending}
+              onPress={start}
+            />
           ) : !flow.songDraft ? (
-            <Button label="Make my song" loading={makeSong.isPending} disabled={makeSong.isPending} onPress={onMakeSong} />
+            // One button moves through the steps ("Next"); on the last step it makes the song.
+            <>
+            {missing ? (
+              <Animated.View key={missing} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={styles.footerHint}>
+                <Icon name="info" size={13} color={triedOn === active ? colors.pinkSoft : colors.muted} />
+                <AppText variant="caption" style={{ color: triedOn === active ? colors.pinkSoft : colors.muted }} accessibilityLiveRegion="polite">
+                  {t.toContinue(missingText(t, missing, short, forSelf))}
+                </AppText>
+              </Animated.View>
+            ) : null}
+            <View style={styles.footerRow}>
+              {active > 0 ? (
+                <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)}>
+                  <PressableScale
+                    onPress={() => go(active - 1)}
+                    disabled={makeSong.isPending}
+                    haptic="selection"
+                    style={styles.backBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.backToStep(active)}
+                  >
+                    <Icon name="back" size={22} strokeWidth={2.2} />
+                  </PressableScale>
+                </Animated.View>
+              ) : null}
+              {/* Dimmed (not disabled) while a choice is missing: a tap explains what to pick instead of doing nothing. */}
+              <Animated.View layout={LinearTransition.duration(220)} style={{ flex: 1, opacity: missing ? 0.5 : 1 }}>
+                <Button
+                  label={isLast ? (makeSong.isPending ? t.makingSong : t.makeSong) : tr.common.next}
+                  icon={isLast ? <Icon name="sparkle" size={18} /> : undefined}
+                  iconAfter={isLast ? undefined : <Icon name="arrowRight" size={18} strokeWidth={2.4} />}
+                  accessibilityLabel={isLast ? t.makeSong : t.nextA11y(active + 2, STEP_COUNT)}
+                  accessibilityHint={missing ? missingText(t, missing, short, forSelf) : undefined}
+                  loading={makeSong.isPending}
+                  disabled={makeSong.isPending}
+                  onPress={isLast ? onMakeSong : onNext}
+                />
+              </Animated.View>
+            </View>
+            </>
           ) : (
             <Button
-              label={uploading ? `Uploading photos… ${Math.round(uploadProgress * 100)}%` : 'Use this song'}
+              label={uploading ? t.uploading(Math.round(uploadProgress * 100)) : t.useSong}
               loading={isPending && !uploading}
               disabled={isPending}
               onPress={start}
@@ -399,38 +730,77 @@ export default function Song() {
         </StickyFooter>
       }
     >
-      <TopBar title="The song" step={3} />
-      <View style={{ paddingHorizontal: screenPadding, gap: 16 }}>
-        {mode === 'both' ? (
-        <Animated.View entering={enterUp(stagger(0))}>
-          <Segmented
-            value={flow.songSource}
-            onChange={(v) => flow.set({ songSource: v })}
-            options={[
-              { value: 'ai', label: 'AI song', icon: 'sparkle' },
-              { value: 'upload', label: 'My song', icon: 'upload' },
-            ]}
-          />
-        </Animated.View>
+      <TopBar title={t.title} step={3} />
+      <View style={{ paddingHorizontal: screenPadding, gap: 12 }}>
+        {mode === 'fixed' ? (
+          <Animated.View entering={enterUp(stagger(0))}>
+            <Segmented
+              value={isUpload ? 'upload' : 'template'}
+              onChange={(v) => flow.set({ songSource: v === 'upload' ? 'upload' : 'ai' })}
+              options={[
+                { value: 'template', label: t.templateSong, icon: 'music' },
+                { value: 'upload', label: t.mySong, icon: 'upload' },
+              ]}
+            />
+          </Animated.View>
         ) : null}
-        {isUpload ? <UploadPanel key="upload" /> : <AiSongPanel key="ai" making={makeSong.isPending} error={songError} />}
+        {isUpload ? (
+          <UploadPanel key="upload" />
+        ) : templateSong ? (
+          <TemplateSongPanel
+            key="template"
+            uri={tpl?.songUrl}
+            title={t.templateSongTitle(tpl?.name ?? t.templateFallback)}
+            durationSec={tpl?.durationSec ?? 15}
+            startSec={tpl?.songStartSec ?? 0}
+            speaksName={tpl?.songSpeaksName ?? false}
+          />
+        ) : (
+          <AiSongPanel
+            key="ai"
+            making={makeSong.isPending}
+            error={songError}
+            active={active}
+            reached={reachable}
+            onSelect={(i) => (i <= reachable ? go(i) : undefined)}
+            dir={dir}
+            nudge={nudge}
+            attention={triedOn === active}
+          />
+        )}
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  playerCard: { borderRadius: radius.xxl - 2, padding: 16, gap: 14, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,77,141,0.35)' },
+  playerCard: { borderRadius: radius.xl + 2, padding: 14, gap: 12, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,77,141,0.35)' },
   playerShine: { position: 'absolute', width: 180, height: 180, borderRadius: 90, top: -80, right: -40, backgroundColor: 'rgba(255,77,141,0.18)' },
   playerHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  playerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  playBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },
-  times: { flexDirection: 'row', justifyContent: 'space-between' },
   generating: { height: 54, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  playerNote: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  railBlock: { gap: 12, paddingHorizontal: 2 },
+  forRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  group: { gap: 10 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // The questions ("Who is Chotu to you?") use the display face, bold, so they read as the thing to answer.
+  question: { flex: 1, fontFamily: fonts.display, fontSize: 17, lineHeight: 22, color: colors.text, includeFontPadding: false },
+  moodRow: { flexDirection: 'row', gap: 8 },
+  mood: {
+    flex: 1,
+    height: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderRadius: radius.md + 2,
+    backgroundColor: colors.glassSoft,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  moodOn: { backgroundColor: 'rgba(255,77,141,0.16)', borderColor: colors.pink, borderWidth: 1.5 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sectionHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   ideaField: {
-    minHeight: 88,
+    minHeight: 96,
     borderRadius: radius.lg - 2,
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
@@ -438,22 +808,38 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  ideaInput: { color: colors.text, fontFamily: fonts.medium, fontSize: 15, minHeight: 64, textAlignVertical: 'top', padding: 0 },
+  ideaInput: { color: colors.text, fontFamily: fonts.medium, fontSize: 14, minHeight: 72, textAlignVertical: 'top', padding: 0 },
+  recap: { gap: 4 },
+  recapRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  recapIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,77,141,0.12)' },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  footerHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 10 },
+  backBtn: {
+    width: layout.buttonHeight,
+    height: layout.buttonHeight,
+    borderRadius: layout.buttonHeight / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.glass,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
   dropzone: {
     alignItems: 'center',
     gap: 6,
-    padding: 20,
-    paddingTop: 22,
-    borderRadius: radius.xxl - 2,
+    padding: 16,
+    paddingTop: 18,
+    borderRadius: radius.xl + 2,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: 'rgba(255,122,168,0.55)',
     backgroundColor: 'rgba(255,255,255,0.03)',
   },
-  uploadIcon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  uploadIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   record: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   listHead: { flexDirection: 'row', justifyContent: 'space-between' },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 14 },
   fileOn: { backgroundColor: 'rgba(255,77,141,0.10)' },
   rights: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  swapHint: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

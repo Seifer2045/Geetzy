@@ -139,7 +139,11 @@ export function AudioCropper({
             <button type="button" className="btn-primary" onClick={playSelection}>{playing ? 'Stop' : `▶ Play ${windowSec}s`}</button>
             <span>Starts at <b className="text-ink">{clampedStart.toFixed(1)}s</b> · ends at <b className="text-ink">{(clampedStart + windowSec).toFixed(1)}s</b> · file is {duration.toFixed(0)}s</span>
           </div>
-          {duration < windowSec && <p className="text-xs text-danger">This song is shorter than the {windowSec}s video. Pick a longer one.</p>}
+          {duration < windowSec - 0.05 && (
+            <p className="text-xs text-danger">
+              This song is {(windowSec - duration).toFixed(1)}s shorter than the {windowSec}s video: the end of the video will be silent.
+            </p>
+          )}
         </div>
       )}
     </div>

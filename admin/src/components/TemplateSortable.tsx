@@ -24,7 +24,7 @@ export function TemplateSortable({ rows, isImage }: { rows: TemplateRow[]; isIma
             <div className="min-w-0 flex-1">
               <Link href={`/templates/${t.id}`} className="block truncate font-semibold hover:underline">{t.name}</Link>
               <p className="text-xs text-ink-muted">
-                {t.id} · ₹{t.price} · 9:16 · {t.photos_min === t.photos_max ? t.photos_min : `${t.photos_min}-${t.photos_max}`} photos
+                {t.id} · {t.price === 0 ? 'Free' : `₹${t.price}`} · 9:16 · {t.photos_min === t.photos_max ? t.photos_min : `${t.photos_min}-${t.photos_max}`} photos
                 {!isImage && ` · song: ${t.song_mode}`} · {t.made_count} made
               </p>
             </div>

@@ -4,7 +4,7 @@ import io
 from PIL import Image
 
 from app.providers import elevenlabs
-from app.video.json2video import MovieInput, build_movie
+from app.video.shotstack import MovieInput, build_movie
 from app.video.watermark import PREVIEW_MAX, make_preview, shrink_photo
 
 
@@ -13,35 +13,36 @@ def _movie(kind="preview", **kw):
         kind=kind, occasion="birthday", style="bollywood", recipient_name="Priya", sender_name="Rahul",
         photo_urls=[f"https://x/p{i}.jpg" for i in range(3)], audio_url="https://x/song.mp3",
     )
-    return build_movie(
-        MovieInput(**{**base, **kw}),
-        webhook_url="https://api.example.com/webhooks/json2video?secret=s&job=j",
-        client_data={"giftId": "g", "jobId": "j", "kind": kind},
-    )
+    return build_movie(MovieInput(**{**base, **kw}))
+
+
+def _clips(m, kind=None):
+    return [c for t in m["timeline"]["tracks"] for c in t["clips"] if kind is None or c["asset"]["type"] == kind]
+
+
+def _size(m):
+    return m["output"]["size"]["width"], m["output"]["size"]["height"]
 
 
 def test_horizontal_sizes():
-    assert (_movie("preview", orientation="horizontal")["width"], _movie("preview", orientation="horizontal")["height"]) == (960, 540)
-    hd = _movie("hd", orientation="horizontal")
-    assert (hd["width"], hd["height"]) == (1920, 1080)
+    assert _size(_movie("preview", orientation="horizontal")) == (1920, 1080)
+    assert _size(_movie("hd", orientation="horizontal")) == (1920, 1080)
 
 
 def test_vertical_is_still_the_default():
-    m = _movie("hd")
-    assert (m["width"], m["height"]) == (1080, 1920)
+    assert _size(_movie("hd")) == (1080, 1920)
 
 
 def test_horizontal_text_is_smaller():
-    v = _movie("preview")["scenes"][0]["elements"][1]["settings"]["font-size"]
-    h = _movie("preview", orientation="horizontal")["scenes"][0]["elements"][1]["settings"]["font-size"]
-    assert float(h.removesuffix("vw")) < float(v.removesuffix("vw"))
+    v = min(c["asset"]["font"]["size"] for c in _clips(_movie("preview"), "text"))
+    h = min(c["asset"]["font"]["size"] for c in _clips(_movie("preview", orientation="horizontal"), "text"))
+    assert h < v
 
 
-def test_silent_video_has_no_audio_element():
-    m = _movie("hd", audio_url=None)
-    assert not any(e["type"] == "audio" for e in m["elements"])
+def test_silent_video_has_no_audio_clip():
+    assert not _clips(_movie("hd", audio_url=None), "audio")
     m = _movie("preview", audio_url=None)
-    assert [e["type"] for e in m["elements"]] == ["text"]  # only the watermark
+    assert [c["asset"]["type"] for c in _clips(m) if c["asset"]["type"] not in ("image", "text")] == ["html"]  # only the watermark
 
 
 def test_admin_audio_prompt_reaches_elevenlabs_prompt():

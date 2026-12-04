@@ -24,6 +24,7 @@ export const templates: Template[] = [
     currency: 'INR', durationSec: 15, photosMin: 3, photosMax: 5, madeCount: 1630, trending: true, previewUrl: null,
     description: 'Fast cuts, neon stickers and bold captions on a hyperpop beat.',
     tags: ['Gen Z', 'Birthday', 'Trending'], colors: ['#3DF5C8', '#5B2BD8'],
+    needsBirthday: true, // mock: shows the birthday date pickers on the details screen
   },
   {
     id: 'TPL-BD-0311', name: 'VHS ’90s', occasion: 'birthday', style: 'retro', price: 39, originalPrice: null,
@@ -40,32 +41,33 @@ export const templates: Template[] = [
   {
     id: 'TPL-AN-0118', name: 'Golden Years', occasion: 'anniversary', style: 'retro', price: 49, originalPrice: null,
     currency: 'INR', durationSec: 15, photosMin: 3, photosMax: 5, madeCount: 420, trending: false, previewUrl: null,
+    needsBirthday: true, dateKind: 'anniversary', needsYear: true, // shows "Since {{birth_date}} {{date_year}}"
     description: 'Polaroid frames and a warm vintage love song.',
     tags: ['Retro', 'Anniversary'], colors: ['#FF8A5C', '#E0306E'],
   },
   {
-    id: 'TPL-AP-0104', name: 'Sorry Na', occasion: 'apology', style: 'genz', price: 29, originalPrice: 49,
+    id: 'TPL-AP-0104', name: 'Pyaar Wala Pal', occasion: 'apology', style: 'genz', price: 29, originalPrice: 49,
     currency: 'INR', durationSec: 15, photosMin: 3, photosMax: 5, madeCount: 1210, trending: true, previewUrl: null,
-    description: 'Cute stickers, puppy-eyes zooms and a funny sorry song.',
-    tags: ['Gen Z', 'Apology'], colors: ['#6C8CFF', '#4B2BC8'],
+    description: 'Cute stickers, playful zooms and a sweet couple song.',
+    tags: ['Gen Z', 'Couple'], colors: ['#FF4D8D', '#C04CF0'],
   },
   {
-    id: 'TPL-AP-0122', name: 'Maaf Karo', occasion: 'apology', style: 'bollywood', price: 49, originalPrice: null,
+    id: 'TPL-AP-0122', name: 'Hum Tum', occasion: 'apology', style: 'bollywood', price: 49, originalPrice: null,
     currency: 'INR', durationSec: 15, photosMin: 3, photosMax: 5, madeCount: 530, trending: false, previewUrl: null,
-    description: 'Rain, slow-mo and a dramatic filmy apology track.',
-    tags: ['Bollywood', 'Apology'], colors: ['#7FB2FF', '#24306E'],
+    description: 'Rain, slow-mo and a dramatic filmy love track.',
+    tags: ['Bollywood', 'Couple'], colors: ['#FF7AA8', '#7C5CFF'],
   },
 ];
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 
 export const libraryItems: LibraryItem[] = [
-  { id: 'LIB-1', kind: 'video', title: 'For Priya', subtitle: 'Birthday · Filmy Gold', status: 'hd', progress: 1, colors: ['#FFC857', '#B8410E'], giftId: 'GFT-1001', createdAt: hoursAgo(5) },
-  { id: 'LIB-2', kind: 'video', title: 'For Neha', subtitle: 'Anniversary · Dil Se', status: 'preview', progress: 1, colors: ['#FF8A5C', '#E0306E'], giftId: 'GFT-1002', createdAt: hoursAgo(20) },
-  { id: 'LIB-3', kind: 'video', title: 'For Aman', subtitle: 'Apology · Neon Pop', status: 'making', progress: 0.68, colors: ['#3DF5C8', '#5B2BD8'], giftId: 'GFT-1003', createdAt: hoursAgo(1) },
+  { id: 'LIB-1', kind: 'video', title: 'For Priya', subtitle: 'Birthday · Filmy Gold', forSelf: false, recipientName: 'Priya', occasion: 'birthday', templateName: 'Filmy Gold', status: 'hd', progress: 1, colors: ['#FFC857', '#B8410E'], giftId: 'GFT-1001', createdAt: hoursAgo(5) },
+  { id: 'LIB-2', kind: 'video', title: 'For Neha', subtitle: 'Anniversary · Dil Se', forSelf: false, recipientName: 'Neha', occasion: 'anniversary', templateName: 'Dil Se', status: 'preview', progress: 1, colors: ['#FF8A5C', '#E0306E'], giftId: 'GFT-1002', createdAt: hoursAgo(20) },
+  { id: 'LIB-3', kind: 'video', title: 'For Aman', subtitle: 'Couple · Neon Pop', forSelf: false, recipientName: 'Aman', occasion: 'apology', templateName: 'Neon Pop', status: 'making', progress: 0.68, colors: ['#3DF5C8', '#5B2BD8'], giftId: 'GFT-1003', createdAt: hoursAgo(1) },
   { id: 'LIB-4', kind: 'photo', title: 'Cover art · Priya', subtitle: 'Generated image', status: 'photo', progress: 1, colors: ['#B39DFF', '#2E1A6B'], giftId: null, createdAt: hoursAgo(5) },
-  { id: 'LIB-5', kind: 'video', title: 'For Mom', subtitle: 'Birthday · Sitara Night', status: 'hd', progress: 1, colors: ['#B39DFF', '#2E1A6B'], giftId: 'GFT-0990', createdAt: hoursAgo(72) },
-  { id: 'LIB-6', kind: 'draft', title: 'For Riya', subtitle: 'Birthday · VHS ’90s', status: 'draft', progress: 0, colors: ['#FF9E6B', '#7A1E5C'], giftId: null, createdAt: hoursAgo(30) },
+  { id: 'LIB-5', kind: 'video', title: 'For Mom', subtitle: 'Birthday · Sitara Night', forSelf: false, recipientName: 'Mom', occasion: 'birthday', templateName: 'Sitara Night', status: 'hd', progress: 1, colors: ['#B39DFF', '#2E1A6B'], giftId: 'GFT-0990', createdAt: hoursAgo(72) },
+  { id: 'LIB-6', kind: 'draft', title: 'For Riya', subtitle: 'Birthday · VHS ’90s', forSelf: false, recipientName: 'Riya', occasion: 'birthday', templateName: 'VHS ’90s', status: 'draft', progress: 0, colors: ['#FF9E6B', '#7A1E5C'], giftId: null, createdAt: hoursAgo(30) },
 ];
 
 export const recentDeviceAudio = [

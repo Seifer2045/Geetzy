@@ -1,28 +1,6 @@
 import 'server-only';
 
-/** Asks the backend to check a song spec (the shared song: sections + where the name is spoken). */
-export async function validateSongJson(spec: unknown, durationSec: number): Promise<string[]> {
-  const base = process.env.BACKEND_URL;
-  const secret = process.env.INTERNAL_SECRET;
-  if (!base || !secret) {
-    return ['The admin needs BACKEND_URL and INTERNAL_SECRET in its environment to check the JSON (see docs/ADMIN_SETUP.md).'];
-  }
-  try {
-    const res = await fetch(`${base.replace(/\/$/, '')}/internal/song/validate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-internal-secret': secret },
-      body: JSON.stringify({ spec, duration_sec: durationSec }),
-      cache: 'no-store',
-    });
-    if (!res.ok) return [`The backend could not check the song JSON (${res.status}). Is it deployed with the latest code?`];
-    const data = (await res.json()) as { errors?: string[] };
-    return data.errors ?? [];
-  } catch {
-    return ['Could not reach the backend to check the song JSON. Try again.'];
-  }
-}
-
-/** Asks the FastAPI backend to check a video design (JSON2Video JSON from the Editor or a starter; also the older compact format). */
+/** Asks the FastAPI backend to check a video design (Shotstack JSON from Shotstack Studio, a starter or the analyzer). */
 export async function validateMovieJson(movie: unknown, photosMin: number, photosMax: number): Promise<string[]> {
   const base = process.env.BACKEND_URL;
   const secret = process.env.INTERNAL_SECRET;
@@ -67,4 +45,48 @@ export async function fetchPresets(): Promise<PresetSummary[] | null> {
 
 export async function fetchPreset(id: string): Promise<Preset | null> {
   return internal<Preset>(`/internal/presets/${encodeURIComponent(id)}`);
+}
+
+export type FixResult = { movie: unknown; errors: string[]; changed: boolean; note: string; error?: string };
+
+/** "Fix with AI": Claude repairs a pasted design on the backend. `error` is a plain message when it cannot (key missing, limit reached…). */
+export async function fixMovieJson(movie: string, photosMin: number, photosMax: number): Promise<FixResult> {
+  const base = process.env.BACKEND_URL;
+  const secret = process.env.INTERNAL_SECRET;
+  const none = { movie: null, errors: [], changed: false, note: '' };
+  if (!base || !secret) return { ...none, error: 'The admin needs BACKEND_URL and INTERNAL_SECRET in its environment (see docs/ADMIN_SETUP.md).' };
+  try {
+    const res = await fetch(`${base.replace(/\/$/, '')}/internal/movie/fix`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-internal-secret': secret },
+      body: JSON.stringify({ movie, photos_min: photosMin, photos_max: photosMax }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(115_000),
+    });
+    if (!res.ok) return { ...none, error: `The backend could not fix the JSON (${res.status}). Is it deployed with the latest code?` };
+    const data = (await res.json()) as { movie: unknown; errors?: string[]; changed?: boolean; note?: string; error?: string | null };
+    if (data.error) return { ...none, error: data.error };
+    return { movie: data.movie, errors: data.errors ?? [], changed: !!data.changed, note: data.note ?? '' };
+  } catch {
+    return { ...none, error: 'Fix with AI took too long or could not reach the backend. Try again.' };
+  }
+}
+
+export type TestPushResult = { devices: number; sent: number; errors: string[] };
+
+/** "Send test to me": the campaign's push to one user's phones (the admin's own account in the app). */
+export async function sendTestPush(campaignId: string, userId: string): Promise<TestPushResult> {
+  const base = process.env.BACKEND_URL;
+  const secret = process.env.INTERNAL_SECRET;
+  if (!base || !secret) return { devices: 0, sent: 0, errors: ['The admin needs BACKEND_URL and INTERNAL_SECRET (see docs/ADMIN_SETUP.md).'] };
+  try {
+    const res = await fetch(
+      `${base.replace(/\/$/, '')}/internal/campaigns/${encodeURIComponent(campaignId)}/test?user=${encodeURIComponent(userId)}`,
+      { method: 'POST', headers: { 'x-internal-secret': secret }, cache: 'no-store', signal: AbortSignal.timeout(30_000) },
+    );
+    if (!res.ok) return { devices: 0, sent: 0, errors: [`The backend answered ${res.status}. Is it deployed with the latest code?`] };
+    return (await res.json()) as TestPushResult;
+  } catch {
+    return { devices: 0, sent: 0, errors: ['Could not reach the backend. Try again.'] };
+  }
 }

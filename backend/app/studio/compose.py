@@ -4,7 +4,7 @@ No AI call per user: this is plain Pillow, so a photo template costs ~nothing to
 """
 from PIL import Image, ImageDraw, ImageFilter
 
-from ..video.json2video import HEADLINE
+from ..video.shotstack import HEADLINE
 from .imaging import cover_fit, font, open_image, rounded_mask, to_bytes
 from .layouts import CANVAS, Slot
 
@@ -67,6 +67,7 @@ def compose_image(
     draw = ImageDraw.Draw(canvas)
     headline = HEADLINE.get(occasion, "For {name}").format(name=recipient)
     _centered(draw, W, int(H * 0.855), headline, _fit_text(draw, headline, int(W * 0.9), 92))
-    signoff = f"With love, {sender}"
-    _centered(draw, W, int(H * 0.935), signoff, _fit_text(draw, signoff, int(W * 0.8), 56), fill=(255, 255, 255, 235))
+    if sender:  # "For me" pictures have no sender: no sign-off
+        signoff = f"With love, {sender}"
+        _centered(draw, W, int(H * 0.935), signoff, _fit_text(draw, signoff, int(W * 0.8), 56), fill=(255, 255, 255, 235))
     return to_bytes(canvas.convert("RGB"), "JPEG", quality=92)

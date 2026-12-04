@@ -1,5 +1,5 @@
--- Geetzy — Grok (xAI) removed (2026-11-30)
--- Video templates are now JSON2Video JSON (pasted from its Editor, or a starter template). Nothing calls xAI any more.
+-- Geetzy — Grok no longer designs videos (2026-11-30)
+-- Video templates are now JSON2Video JSON (pasted from its Editor, or a starter template). Grok only repairs pasted JSON ("Fix with AI").
 -- Old columns (movie_prompt, bgvideo_*, bgimage_*) stay so no data is lost; they are simply unused.
 -- Needs 20261127000000_bgvideo.sql first. Safe to run whether or not 20261129000000_bgimage.sql was applied.
 
@@ -48,6 +48,3 @@ end $$;
 -- A saved template (pasted or from a starter) is ready as it is; a leftover "running" status from Grok must not block publishing.
 update public.templates set movie_status = 'ready' where movie_json is not null and movie_status in ('queued', 'running', 'error');
 update public.templates set movie_status = 'none' where movie_json is null and movie_status in ('queued', 'running');
-
--- The xAI key is gone from the dashboard.
-delete from public.api_providers where provider = 'xai';

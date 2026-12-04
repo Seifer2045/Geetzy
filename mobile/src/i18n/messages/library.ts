@@ -1,0 +1,53 @@
+// Strings for the Library tab and library cards. `hi` must have every key of `en` (tsc checks it).
+const en = {
+  forMe: 'For me',
+  forName: (name: string) => `For ${name}`,
+  title: 'Library',
+  searchLabel: 'Search library',
+  sortLabel: 'Sort',
+  filters: { all: 'All', video: 'Videos', photo: 'Photos', draft: 'Drafts' },
+  /** Card badges (uppercase in English; Hindi has no capitals, so short words). */
+  status: { hd: 'HD', preview: 'PREVIEW', making: 'MAKING', failed: 'FAILED', photo: 'PHOTO', draft: 'DRAFT' },
+  makingPct: (pct: number) => `MAKING ${pct}%`,
+  watermark: 'PREVIEW',
+  unlockLabel: 'Unlock HD video',
+  waitingTitle: '1 video waiting in preview',
+  waitingHint: 'Unlock HD & remove watermark',
+  recent: 'Recent',
+  empty: 'Nothing here yet. Tap ＋ to make your first gift.',
+  makingVideo: 'Making your video',
+  tapToRetry: 'Tap to try again',
+  photo: 'Photo',
+  moreActions: 'More actions',
+  cardLabel: (title: string, status: string) => `${title}, ${status}`,
+  shareWhatsApp: 'Share to WhatsApp',
+  rename: 'Rename',
+  shareMessage: (title: string) => `${title}, made with love.`,
+};
+
+const hi: typeof en = {
+  forMe: 'मेरे लिए',
+  forName: (name) => `${name} के लिए`,
+  title: 'लाइब्रेरी',
+  searchLabel: 'लाइब्रेरी में खोजें',
+  sortLabel: 'क्रम बदलें',
+  filters: { all: 'सभी', video: 'वीडियो', photo: 'फ़ोटो', draft: 'ड्राफ़्ट' },
+  status: { hd: 'HD', preview: 'प्रीव्यू', making: 'बन रहा', failed: 'नहीं बना', photo: 'फ़ोटो', draft: 'ड्राफ़्ट' },
+  makingPct: (pct) => `बन रहा ${pct}%`,
+  watermark: 'प्रीव्यू',
+  unlockLabel: 'HD वीडियो अनलॉक करें',
+  waitingTitle: '1 वीडियो प्रीव्यू में रुका है',
+  waitingHint: 'HD पाएँ और वॉटरमार्क हटाएँ',
+  recent: 'हाल के',
+  empty: 'अभी यहाँ कुछ नहीं है। पहला गिफ़्ट बनाने के लिए ＋ दबाएँ।',
+  makingVideo: 'आपका वीडियो बन रहा है',
+  tapToRetry: 'फिर से कोशिश के लिए दबाएँ',
+  photo: 'फ़ोटो',
+  moreActions: 'और विकल्प',
+  cardLabel: (title, status) => `${title}, ${status}`,
+  shareWhatsApp: 'WhatsApp पर शेयर करें',
+  rename: 'नाम बदलें',
+  shareMessage: (title) => `${title}, प्यार से बनाया गया।`,
+};
+
+export default { en, hi };
