@@ -15,7 +15,7 @@ router = APIRouter()
 
 @router.post("/payments/verify", response_model=Gift, response_model_by_alias=True)
 def verify_payment(body: VerifyPaymentInput, user: AuthUser = Depends(current_user)):
-    row = own_gift(body.gift_id, user)
+    row = own_gift(body.gift_id, user, full=True)  # the full row: marking it paid starts the HD render
     if row["status"] == "paid":
         return to_gift(row)
     if row["status"] != "preview_ready":

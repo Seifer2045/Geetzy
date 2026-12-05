@@ -110,7 +110,7 @@ def _verify(monkeypatch, price):
 
     row = {"id": "g1", "user_id": "u1", "status": "preview_ready", "price_inr": price}
     paid, credits = [], []
-    monkeypatch.setattr(payments, "own_gift", lambda gid, user: row)
+    monkeypatch.setattr(payments, "own_gift", lambda gid, user, full=False: row)
     monkeypatch.setattr(payments, "ensure_active", lambda user: None)
     monkeypatch.setattr(payments, "to_gift", lambda r: {"id": r["id"]})
     monkeypatch.setattr(payments.pipeline, "mark_paid", lambda r, **kw: paid.append(kw))

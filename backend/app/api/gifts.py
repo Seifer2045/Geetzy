@@ -12,8 +12,7 @@ from ..schemas import CreateGiftInput, Gift, LibraryItem, Me, MyDate, Onboarding
 from ..services import rewards
 from ..services.birthday import DATE_LABEL, DATE_LABEL_HI, date_kind, valid as valid_birthday
 from ..services.song_draft import approved_draft
-from ..video.shotstack_template import uses_birthday, uses_year
-from .common import GIFT_SELECT, check_own_path, ensure_active, own_gift, template_media_url, to_gift
+from .common import GIFT_SELECT, check_own_path, ensure_active, needs_date, needs_year, own_gift, template_media_url, to_gift
 
 router = APIRouter()
 
@@ -22,14 +21,14 @@ router = APIRouter()
 def create_gift(body: CreateGiftInput, user: AuthUser = Depends(current_user)):
     ensure_active(user)
     photos = [check_own_path(p, user) for p in body.photo_paths]
-    tpl = one(db().table("templates").select("song_mode, duration_sec, movie_json, date_kind, occasion, categories(slug)").eq("id", body.template_id)
+    tpl = one(db().table("templates").select("song_mode, duration_sec, needs_date, needs_year, date_kind, occasion, categories(slug)").eq("id", body.template_id)
               .eq("is_active", True).eq("status", "published").execute())
     if not tpl:
         raise HTTPException(404, tr("Template not found", "टेम्पलेट नहीं मिला"))
     birthday: dict = {}
     kind = date_kind(tpl)
-    if uses_birthday(tpl.get("movie_json")):  # the video shows a date: the user's own date replaces it
-        with_year = uses_year(tpl.get("movie_json"))
+    if needs_date(tpl):  # the video shows a date: the user's own date replaces it
+        with_year = needs_year(tpl)
         if not valid_birthday(body.birth_day, body.birth_month, body.birth_year if with_year else None) \
                 or (with_year and body.birth_year is None):
             raise HTTPException(422, tr(f"Please pick the {DATE_LABEL[kind]}{' and the year' if with_year else ''}.",
