@@ -45,8 +45,16 @@ def signed_urls(bucket: str, paths: list[str], seconds: int = SIGNED_URL_SECONDS
     return out
 
 
-def upload_bytes(bucket: str, path: str, data: bytes, content_type: str) -> str:
-    db().storage.from_(bucket).upload(path, data, {"content-type": content_type, "upsert": "true"})
+# For files whose path has a time stamp and never changes (template preview videos, posters): phones, browsers and the CDN
+# may keep them for a year instead of asking again every hour (Supabase's default).
+IMMUTABLE = "31536000"
+
+
+def upload_bytes(bucket: str, path: str, data: bytes, content_type: str, cache_control: str | None = None) -> str:
+    options = {"content-type": content_type, "upsert": "true"}
+    if cache_control:
+        options["cache-control"] = cache_control
+    db().storage.from_(bucket).upload(path, data, options)
     return path
 
 

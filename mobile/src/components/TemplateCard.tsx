@@ -10,6 +10,7 @@ import { PreviewMedia } from './PreviewMedia';
 import { PressableScale } from './PressableScale';
 import { Badge } from './primitives';
 import { tagIcon } from '@/constants/catalog';
+import { usePeek } from '@/hooks/usePeek';
 
 /** Previews are 9:16 phone videos: the card shows the whole frame, nothing cropped. */
 export const TEMPLATE_ASPECT = 16 / 9;
@@ -23,23 +24,28 @@ type Props = {
   height?: number;
   onPress?: (t: Template) => void;
   selected?: boolean;
-  /** Play the preview silently in the card (only one grid row at a time, see useAutoplayRows). */
-  playing?: boolean;
 };
 
-export const TemplateCard = memo(({ template, width, height, onPress, selected, playing = false }: Props) => {
+/** Tap = open the template. Long-press = play its preview once, silently, in the card (hooks/usePeek; never on its own). */
+export const TemplateCard = memo(({ template, width, height, onPress, selected }: Props) => {
   const t = useT();
   const mediaH = height ?? Math.round(width * TEMPLATE_ASPECT);
-  const video = template.previewType !== 'image' ? template.previewUrl : null;
-  const live = playing && !!video;
+  const video = template.previewType !== 'image' && template.previewUrl?.startsWith('http') ? template.previewUrl : null;
+  const peek = usePeek(template.id, !!video);
+  const live = peek.playing;
   const photos = template.photosMin === template.photosMax ? `${template.photosMax}` : `${template.photosMin}–${template.photosMax}`;
   const tag = template.tag;
 
   return (
     <PressableScale
       onPress={() => onPress?.(template)}
+      onLongPress={peek.start}
+      delayLongPress={350}
       accessibilityRole="button"
       accessibilityLabel={t.components.templateCard.a11y(template.name)}
+      accessibilityHint={video ? t.components.templateCard.peekHint : undefined}
+      accessibilityActions={video ? [{ name: 'longpress', label: t.components.templateCard.peekHint }] : undefined}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'longpress' && peek.start()}
       style={{ width }}
     >
       <View style={[styles.media, { height: mediaH }, selected && styles.selected]}>
@@ -47,7 +53,9 @@ export const TemplateCard = memo(({ template, width, height, onPress, selected, 
           colors={template.colors}
           posterUri={template.thumbUrl ?? (template.previewType === 'image' ? template.previewUrl : null)}
           videoUri={video}
-          playing={playing}
+          playing={live}
+          cache
+          onEnd={peek.stop}
         />
         {/* soft shade only where the badges sit, so the preview itself stays clear */}
         <LinearGradient colors={SHADE_BOTTOM} style={styles.shadeBottom} pointerEvents="none" />

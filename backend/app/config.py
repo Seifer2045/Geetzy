@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     webhook_secret: str
     public_base_url: str = ""
     allow_fake_payments: bool = False
+    # Phone sign-in = ONE test account until a real SMS provider exists (api/phone_login.py). Every other number is
+    # refused. Empty TEST_PHONE_OTP = phone sign-in off. The email is the account's Supabase login (no mail is sent);
+    # a "+" alias of the support inbox, so nobody else can own it.
+    test_phone: str = "9999999955"
+    test_phone_otp: str = "123456"
+    test_phone_email: str = "factoryofapps.info+phone9999999955@gmail.com"
 
     # AI songs: ElevenLabs Music. Empty key = AI songs fail with a clear message (own songs still work).
     elevenlabs_api_key: str = ""

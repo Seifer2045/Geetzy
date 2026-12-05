@@ -21,7 +21,7 @@ import {
   TEMPLATE_ASPECT,
   showAlert,
 } from '@/components';
-import { useAutoplayRows } from '@/hooks/useAutoplayRows';
+import { peekScrollProps, usePeek } from '@/hooks/usePeek';
 import { getT, useT } from '@/i18n';
 import { colors, enterUp, fonts, radius, screenPadding, spacing, stagger } from '@/theme';
 import { librarySubtitle, libraryTitle } from '@/utils/libraryText';
@@ -68,16 +68,6 @@ export default function Library() {
   const items = filter === 'all' ? data : data.filter((d) => d.kind === filter);
   const waiting = data.find((d) => d.status === 'preview');
   const thumbH = (item: LibraryItem) => Math.round(cardW * (item.kind === 'photo' ? PHOTO_ASPECT : TEMPLATE_ASPECT));
-  // Two cards per row; a row is as tall as its taller card. The row in the middle of the screen plays silently.
-  const rowHeights = useMemo(() => {
-    const rows: number[] = [];
-    for (let i = 0; i < items.length; i += 2) {
-      const pair = items.slice(i, i + 2).map((it) => Math.round(cardW * (it.kind === 'photo' ? PHOTO_ASPECT : TEMPLATE_ASPECT)));
-      rows.push(Math.max(...pair) + LIB_INFO_H + GRID_GAP);
-    }
-    return rows;
-  }, [items, cardW]);
-  const autoplay = useAutoplayRows(rowHeights);
 
   const openItem = (item: LibraryItem) => {
     if ((item.status === 'making' || item.status === 'failed') && item.giftId) router.push({ pathname: '/create/making', params: { giftId: item.giftId } });
@@ -91,7 +81,7 @@ export default function Library() {
       bottomInset={TAB_BAR_SPACE}
       contentStyle={{ gap: 18 }}
       scrollProps={{
-        ...autoplay.scrollProps,
+        ...peekScrollProps,
         refreshControl: <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.pink} />,
       }}
     >
@@ -131,7 +121,7 @@ export default function Library() {
         </Animated.View>
       ) : null}
 
-      <View style={{ gap: 12 }} onLayout={autoplay.onSectionLayout}>
+      <View style={{ gap: 12 }}>
         <SectionHeader title={t.library.recent} />
         {isLoading ? (
           <ActivityIndicator color={colors.pink} style={{ marginTop: 24 }} />
@@ -143,14 +133,13 @@ export default function Library() {
             </AppText>
           </View>
         ) : (
-          <View style={styles.grid} onLayout={autoplay.onGridLayout}>
+          <View style={styles.grid}>
             {items.map((item, i) => (
               <Animated.View key={item.id} entering={enterUp(i * 60)}>
                 <LibraryCard
                   item={item}
                   width={cardW}
                   height={thumbH(item)}
-                  playing={autoplay.activeRow === Math.floor(i / 2)}
                   onPress={() => openItem(item)}
                 />
               </Animated.View>
@@ -164,28 +153,36 @@ export default function Library() {
 
 const GRID_GAP = 12;
 const PHOTO_ASPECT = 5 / 4;
-/** Title + subtitle under each card (fixed, so the rows can be measured for autoplay). */
+/** Title + subtitle under each card (fixed height, so every card in a row lines up). */
 const LIB_INFO_H = 44;
 const SHADE_TOP = ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)'] as const;
 const SHADE_BOTTOM = ['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)'] as const;
 
-type CardProps = { item: LibraryItem; width: number; height: number; playing: boolean; onPress: () => void };
+type CardProps = { item: LibraryItem; width: number; height: number; onPress: () => void };
 
-/** One library item: the real poster (a frame of the user's own video), the video playing silently when its row is in focus. */
-const LibraryCard = memo(({ item, width, height, playing, onPress }: CardProps) => {
+/** One library item: the real poster (a frame of the user's own video). Long-press plays the video once, silently. */
+const LibraryCard = memo(({ item, width, height, onPress }: CardProps) => {
   const t = useT();
   const statusLabel = t.library.status[item.status];
   const title = libraryTitle(item);
   const making = item.status === 'making';
   const failed = item.status === 'failed';
   const video = item.kind === 'video' && (item.status === 'hd' || item.status === 'preview') ? item.previewUrl : null;
-  const live = playing && !!video;
+  const peek = usePeek(item.id, !!video);
+  const live = peek.playing;
   const pct = Math.round(item.progress * 100);
   return (
     <View style={{ width }}>
-      <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={t.library.cardLabel(title, statusLabel)}>
+      <PressableScale
+        onPress={onPress}
+        onLongPress={peek.start}
+        delayLongPress={350}
+        accessibilityRole="button"
+        accessibilityLabel={t.library.cardLabel(title, statusLabel)}
+        accessibilityHint={video ? t.components.templateCard.peekHint : undefined}
+      >
         <View style={[styles.thumb, { height }]}>
-          <PreviewMedia colors={item.colors} posterUri={item.thumbUrl} videoUri={video} playing={playing} />
+          <PreviewMedia colors={item.colors} posterUri={item.thumbUrl} videoUri={video} playing={live} onEnd={peek.stop} />
           <LinearGradient colors={SHADE_TOP} style={styles.shadeTop} pointerEvents="none" />
           <LinearGradient colors={SHADE_BOTTOM} style={styles.shadeBottom} pointerEvents="none" />
           {making || failed ? <View style={styles.dim} pointerEvents="none" /> : null}

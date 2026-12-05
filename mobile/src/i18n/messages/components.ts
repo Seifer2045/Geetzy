@@ -18,6 +18,7 @@ const en = {
   templateCard: {
     hot: 'Hot',
     a11y: (name: string) => `${name} template`,
+    peekHint: 'Long-press to play the preview',
     /** "3–5 photos" */
     meta: (photos: string) => `${photos} photos`,
   },
@@ -40,6 +41,7 @@ const hi: typeof en = {
   templateCard: {
     hot: 'हॉट',
     a11y: (name) => `${name} टेम्पलेट`,
+    peekHint: 'प्रीव्यू चलाने के लिए दबाकर रखें',
     meta: (photos) => `${photos} फ़ोटो`,
   },
   templateGrid: { loading: 'टेम्पलेट लोड हो रहे हैं' },

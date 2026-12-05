@@ -13,13 +13,13 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from ..config import get_settings
-from ..db import MEDIA_BUCKET, TEMPLATE_BUCKET, db, one, public_url, signed_url, upload_bytes
+from ..db import IMMUTABLE, MEDIA_BUCKET, TEMPLATE_BUCKET, db, one, public_url, signed_url, upload_bytes
 from ..placeholders import fill
 from ..providers import elevenlabs
 from ..services import song_design
 from ..services.songs import get_or_make_song
 from ..services.render_body import movie_body
-from ..video.shotstack import DONE, FAILED, create_render, get_render, split_video_prompt
+from ..video.shotstack import DONE, FAILED, create_render, get_render, small_preview, split_video_prompt
 from ..video.poster import poster_jpg
 from ..video.watermark import shrink_photo
 from . import art as art_mod
@@ -32,6 +32,7 @@ from .samples import SAMPLE_BIRTH_DAY, SAMPLE_BIRTH_MONTH, SAMPLE_BIRTH_YEAR, SA
 
 log = logging.getLogger("geetzy.studio")
 
+# Copied in public.sweep_due() (the cron only wakes the sweep when there is work): change both together.
 REDISPATCH_AFTER = timedelta(minutes=2)
 STUCK_AFTER = timedelta(minutes=6)
 RENDER_TIMEOUT = timedelta(minutes=20)
@@ -155,7 +156,8 @@ def _poster_fields(tid: str, video: bytes) -> dict:
     if not jpg:
         return {}
     try:
-        return {"thumb_path": upload_bytes(TEMPLATE_BUCKET, f"templates/{tid}/poster_{int(time.time())}.jpg", jpg, "image/jpeg")}
+        return {"thumb_path": upload_bytes(TEMPLATE_BUCKET, f"templates/{tid}/poster_{int(time.time())}.jpg", jpg, "image/jpeg",
+                                           IMMUTABLE)}
     except Exception:  # noqa: BLE001
         log.exception("poster upload for %s failed", tid)
         return {}
@@ -242,7 +244,7 @@ def _preview_video(tpl: dict, layout) -> str:
         birth_day=SAMPLE_BIRTH_DAY, birth_month=SAMPLE_BIRTH_MONTH, birth_year=SAMPLE_BIRTH_YEAR,
     )
     try:
-        project = create_render(body)
+        project = create_render(small_preview(body))  # sample video every phone downloads: render it small
     except Exception as e:
         db().table("template_preview_jobs").update({"status": "error", "error": str(e)[:300], "finished_at": _now().isoformat()}).eq("id", job["id"]).execute()
         raise
@@ -259,7 +261,7 @@ def on_template_preview_done(job_id: str, *, success: bool, video_url: str | Non
     if success and video_url:
         try:
             data = _download(video_url)
-            path = upload_bytes(TEMPLATE_BUCKET, f"templates/{tid}/preview_{int(time.time())}.mp4", data, "video/mp4")
+            path = upload_bytes(TEMPLATE_BUCKET, f"templates/{tid}/preview_{int(time.time())}.mp4", data, "video/mp4", IMMUTABLE)
         except Exception as e:  # noqa: BLE001
             db().table("template_preview_jobs").update({"status": "error", "error": str(e)[:300], **finished}).eq("id", job_id).execute()
             _set(tid, preview_status="error", preview_error=f"Could not save the preview: {e}"[:300])

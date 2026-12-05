@@ -85,6 +85,17 @@ def output(canvas: tuple[int, int] = CANVAS) -> dict:
     return {"format": "mp4", "size": {"width": canvas[0], "height": canvas[1]}, "fps": FPS}
 
 
+# Admin template previews only (Home / Explore / template page sample videos): the design is still laid out at 1080x1920,
+# Shotstack scales the file down to 576x1024 (checked with a real render 2026-12-05). About a fifth of the full-size file,
+# which matters because every phone downloads these. Gift previews and HD keep the full size.
+SMALL_PREVIEW = {"scaleTo": "sd", "quality": "medium"}
+
+
+def small_preview(body: dict) -> dict:
+    """The same render body with the small template-preview output."""
+    return {**body, "output": {**body["output"], **SMALL_PREVIEW}}
+
+
 # ───────────────────────────────────────────────────────────── layout helpers (shared with the templates)
 def box(left: float, top: float, w: float, h: float, canvas: tuple[int, int] = CANVAS) -> dict:
     """Clip fields that put a w x h box with its top-left corner at (left, top) pixels. Shotstack offsets are fractions of

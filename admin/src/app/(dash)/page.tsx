@@ -1,8 +1,13 @@
 import { unstable_cache } from 'next/cache';
+import { requireAdmin } from '@/lib/auth';
 import { db } from '@/lib/supabase/admin';
 import { dateTime, inr, num, usd } from '@/lib/format';
 import { StatCard } from '@/components/StatCard';
 import { BarChart } from '@/components/BarChart';
+import { RefreshOverview } from '@/components/RefreshOverview';
+
+const timeOnly = (iso: string) =>
+  new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
 type Overview = {
   users_total: number; users_7d: number; gifts_total: number; gifts_today: number; gifts_7d: number;
@@ -10,10 +15,14 @@ type Overview = {
   ai_cost_30d_usd: number; credit_holders: number; in_progress: number;
 };
 
-// 3 tiny queries, cached 60 s → the Overview never hits the DB more than once a minute.
+// The daily stats are counted HERE, when an admin opens the Overview (no hourly cron since 2026-12-05):
+// admin_refresh_stats() + 3 tiny reads, cached 60 s (tag 'overview') → the DB is hit at most once a minute.
+// "Refresh" (RefreshOverview → refreshOverview action) drops the cache for fresh numbers right away.
 const load = unstable_cache(
   async () => {
     const supabase = db();
+    const refreshed = await supabase.rpc('admin_refresh_stats');
+    if (refreshed.error) console.error('admin_refresh_stats failed (migration 20261222 applied?)', refreshed.error.message);
     const since = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
     const [ov, series, failures] = await Promise.all([
       supabase.rpc('admin_overview'),
@@ -25,17 +34,22 @@ const load = unstable_cache(
       ov: (ov.data ?? {}) as Overview,
       series: series.data ?? [],
       failures: failures.data ?? [],
+      updatedAt: new Date().toISOString(),
     };
   },
   ['overview'],
-  { revalidate: 60 },
+  { revalidate: 60, tags: ['overview'] },
 );
 
 export default async function Overview() {
-  const { ov, series, failures } = await load();
+  await requireAdmin(); // own check: a page must not rely only on the shared layout's check
+  const { ov, series, failures, updatedAt } = await load();
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-extrabold tracking-tight">Overview</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-extrabold tracking-tight">Overview</h1>
+        <RefreshOverview updated={timeOnly(updatedAt)} />
+      </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Total users" value={num(ov.users_total)} hint={`+${num(ov.users_7d)} this week`} />

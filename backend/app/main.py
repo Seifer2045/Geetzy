@@ -11,7 +11,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import gifts, internal, notifications, payments, public, songs
+from .api import gifts, internal, notifications, payments, phone_login, public, songs
 from .i18n import LanguageMiddleware
 from .api.common import check_own_path as _check_own_path  # noqa: F401 — kept for tests
 from .auth import AuthUser  # noqa: F401 — kept for tests
@@ -23,5 +23,5 @@ app = FastAPI(title="Geetzy API", version="1.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(LanguageMiddleware)  # Accept-Language (en|hi) -> i18n.tr() for user-facing messages
 
-for router in (public.router, gifts.router, songs.router, payments.router, notifications.router, internal.router):
+for router in (public.router, gifts.router, songs.router, payments.router, notifications.router, phone_login.router, internal.router):
     app.include_router(router)

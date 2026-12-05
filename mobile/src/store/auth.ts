@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { httpApi } from '@/api/http';
+import { mockApi } from '@/api/mock';
 import type { User } from '@/api/types';
 import { signInWithGoogleNative, signOutGoogle } from '@/auth/google';
 import { getSupabase } from '@/auth/supabase';
@@ -15,8 +17,11 @@ type AuthState = {
   hydrated: boolean;
   /** Returns false if the user closed the Google account picker. */
   signInWithGoogle: () => Promise<boolean>;
-  /** Still UI-only. Real phone OTP needs an SMS provider in Supabase (later). */
-  signInWithPhone: (phone: string) => Promise<void>;
+  /**
+   * Only the test number (`auth/phone.ts`) works until there is an SMS provider. `phone` = the 10 digits after +91.
+   * Throws with a message to show (other number, wrong code, network).
+   */
+  signInWithPhone: (phone: string, otp: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -54,9 +59,18 @@ export const useAuthStore = create<AuthState>()(
         return true;
       },
 
-      signInWithPhone: async (phone) => {
-        await wait(700);
-        set({ user: demoUser(phone) });
+      signInWithPhone: async (phone, otp) => {
+        const input = { phone: `+91${phone}`, otp };
+        if (!env.realAuth) {
+          await mockApi.phoneLogin(input);
+          set({ user: demoUser(input.phone) });
+          return;
+        }
+        // The server checks the number + code and gives a one-time token; verifyOtp turns it into a real session.
+        const { tokenHash, type } = await httpApi.phoneLogin(input);
+        const { data, error } = await getSupabase().auth.verifyOtp({ token_hash: tokenHash, type });
+        if (error || !data.user) throw new Error(error?.message ?? getT().auth.signInFailed);
+        set({ user: toUser(data.user) });
       },
 
       signOut: async () => {

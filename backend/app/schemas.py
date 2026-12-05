@@ -232,6 +232,18 @@ class Me(Camel):
     birth_date: Optional[date] = None
 
 
+class PhoneLoginInput(Camel):
+    """Phone sign-in (only the test number works until there is an SMS provider)."""
+    phone: str = Field(max_length=20)
+    otp: str = Field(max_length=10)
+
+
+class PhoneLogin(Camel):
+    """One-time Supabase token: the app calls verifyOtp({ token_hash, type: 'magiclink' }) to get a real session."""
+    token_hash: str
+    type: Literal["magiclink"] = "magiclink"
+
+
 class OnboardingInput(Camel):
     """The onboarding screen right after login. No age check (by choice): the date is only saved."""
     name: str = Field(max_length=40)

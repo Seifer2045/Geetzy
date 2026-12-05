@@ -31,7 +31,9 @@ def _fake(monkeypatch, *, text='{"ok": 1}', stop="end_turn"):
             sent["client"] = kw
             self.beta = SimpleNamespace(messages=SimpleNamespace(stream=lambda **kw: sent.update(kw) or _Stream(msg)))
 
-    monkeypatch.setattr(claude.anthropic, "Anthropic", Client)
+    import anthropic  # the provider imports it on first use: patch the module itself
+
+    monkeypatch.setattr(anthropic, "Anthropic", Client)
     monkeypatch.setattr(get_settings(), "anthropic_api_key", "sk-ant-test")
     return sent
 

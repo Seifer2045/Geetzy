@@ -3,12 +3,14 @@ import { StyleSheet, TextInput, type TextInputInstance, View } from 'react-nativ
 import { router } from 'expo-router';
 import Animated from 'react-native-reanimated';
 import { AppText, Button, Input, Screen, TopBar } from '@/components';
+import { isTestPhone } from '@/auth/phone';
 import { useT } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { colors, enterUp, exitUp, fonts, radius, screenPadding } from '@/theme';
 
 const OTP_LENGTH = 6;
 
+/** Phone sign-in: only the test number works until there is an SMS provider (see auth/phone.ts). */
 export default function PhoneLogin() {
   const signInWithPhone = useAuthStore((s) => s.signInWithPhone);
   const t = useT().auth;
@@ -16,28 +18,48 @@ export default function PhoneLogin() {
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const otpRef = useRef<TextInputInstance>(null);
 
   const validPhone = /^[6-9]\d{9}$/.test(phone);
 
-  const sendOtp = async () => {
-    setLoading(true);
-    await new Promise((r) => setTimeout(r, 600)); // mock SMS
-    setLoading(false);
+  const sendOtp = () => {
+    // Any other number is declined here (the server refuses it too). No SMS is sent: the test code is fixed.
+    if (!isTestPhone(phone)) {
+      setError(t.phoneNotAllowed);
+      return;
+    }
+    setError(null);
     setStep('otp');
     setTimeout(() => otpRef.current?.focus(), 350);
   };
 
   const verify = async () => {
     setLoading(true);
-    await signInWithPhone(`+91${phone}`);
-    setLoading(false);
-    router.replace('/(tabs)');
+    setError(null);
+    try {
+      await signInWithPhone(phone, otp);
+      router.replace('/(tabs)');
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : t.signInFailed);
+      setOtp('');
+      otpRef.current?.focus();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const back = () => {
+    setError(null);
+    if (step === 'otp') {
+      setOtp('');
+      setStep('phone');
+    } else router.back();
   };
 
   return (
     <Screen glow="top" scroll={false} contentStyle={{ flex: 1 }}>
-      <TopBar title="" onBack={() => (step === 'otp' ? setStep('phone') : router.back())} />
+      <TopBar title="" onBack={back} />
       <View style={styles.body}>
         {step === 'phone' ? (
           <Animated.View key="phone" entering={enterUp(0)} exiting={exitUp} style={{ gap: 24 }}>
@@ -47,7 +69,19 @@ export default function PhoneLogin() {
                 {t.phoneHint}
               </AppText>
             </View>
-            <Input label={t.mobileNumber} prefix="+91" keyboardType="number-pad" maxLength={10} value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, ''))} placeholder="98765 43210" autoFocus />
+            <Input
+              label={t.mobileNumber}
+              prefix="+91"
+              keyboardType="number-pad"
+              maxLength={10}
+              value={phone}
+              onChangeText={(v) => {
+                setPhone(v.replace(/\D/g, ''));
+                setError(null);
+              }}
+              placeholder="98765 43210"
+              autoFocus
+            />
           </Animated.View>
         ) : (
           <Animated.View key="otp" entering={enterUp(0)} exiting={exitUp} style={{ gap: 24 }}>
@@ -61,7 +95,10 @@ export default function PhoneLogin() {
               <TextInput
                 ref={otpRef}
                 value={otp}
-                onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, OTP_LENGTH))}
+                onChangeText={(v) => {
+                  setOtp(v.replace(/\D/g, '').slice(0, OTP_LENGTH));
+                  setError(null);
+                }}
                 keyboardType="number-pad"
                 maxLength={OTP_LENGTH}
                 style={styles.hiddenInput}
@@ -83,11 +120,13 @@ export default function PhoneLogin() {
                 })}
               </View>
             </View>
-            <AppText variant="label" color="pinkSoft">
-              {t.resendIn('0:28')}
-            </AppText>
           </Animated.View>
         )}
+        {error ? (
+          <AppText variant="bodySm" color="danger" style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </AppText>
+        ) : null}
         <View style={{ flex: 1 }} />
         {step === 'phone' ? (
           <Button label={t.sendCode} disabled={!validPhone} loading={loading} onPress={sendOtp} />
@@ -115,4 +154,5 @@ const styles = StyleSheet.create({
   },
   otpActive: { borderColor: colors.pink, backgroundColor: 'rgba(255,77,141,0.06)' },
   otpFilled: { borderColor: colors.borderStrong },
+  error: { marginTop: 16 },
 });

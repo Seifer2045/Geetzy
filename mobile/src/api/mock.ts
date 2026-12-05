@@ -1,9 +1,11 @@
 import type { AppLanguage } from '@/store/settings';
 import type {
   AppNotification, Category, CreateGiftInput, DateKind, DeviceInput, Gift, GiftStatus, LibraryItem, Me, MyDate, NotificationBox, NotificationsPage, OnboardingInput, UpdateMeInput,
-  Offer, Popup, Rewards, ScratchResult, SongDraft, SongDraftInput, Template, TemplateQuery, TemplateTag, Voucher,
+  Offer, PhoneLogin, PhoneLoginInput, Popup, Rewards, ScratchResult, SongDraft, SongDraftInput, Template, TemplateQuery, TemplateTag, Voucher,
 } from './types';
+import { MOCK_OTP, isTestPhone } from '@/auth/phone';
 import { OCCASIONS } from '@/constants/catalog';
+import { getT } from '@/i18n';
 import { libraryItems, templates } from './mockData';
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -317,6 +319,14 @@ export const mockApi = {
   async getRewards(): Promise<Rewards> {
     await delay(200);
     return { freeVideos, unlimitedUntil: null, vouchers: vouchers.filter((v) => !usedVouchers.has(v.id)) };
+  },
+
+  /** Same rules as the server: only the test number, only the test code. */
+  async phoneLogin(input: PhoneLoginInput): Promise<PhoneLogin> {
+    await delay(600);
+    if (!isTestPhone(input.phone.replace(/^\+91/, ''))) throw new Error(getT().auth.phoneNotAllowed);
+    if (input.otp !== MOCK_OTP) throw new Error(getT().auth.wrongCode);
+    return { tokenHash: 'mock', type: 'magiclink' };
   },
 
   async deleteAccount(): Promise<{ ok: boolean }> {

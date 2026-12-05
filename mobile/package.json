@@ -6,6 +6,7 @@
   "scripts": {
     "setup": "powershell -ExecutionPolicy Bypass -File ./setup.ps1",
     "start": "expo start",
+    "dev": "node scripts/dev.cjs",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",

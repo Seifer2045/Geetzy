@@ -223,6 +223,10 @@ export type Me = {
   /** Date of birth from onboarding, 'YYYY-MM-DD'. */
   birthDate?: string | null;
 };
+/** POST /auth/phone: only the test number works (no SMS provider yet). */
+export type PhoneLoginInput = { phone: string; otp: string };
+/** One-time Supabase token → `supabase.auth.verifyOtp({ token_hash: tokenHash, type })` = a real session. */
+export type PhoneLogin = { tokenHash: string; type: 'magiclink' };
 /** POST /me/onboarding */
 export type OnboardingInput = { name: string; birthDate: string; appLanguage: AppLanguage };
 /** PATCH /me */

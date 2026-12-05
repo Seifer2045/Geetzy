@@ -3,7 +3,7 @@ import { env } from '@/config/env';
 import { getAppLanguage, getT } from '@/i18n';
 import type {
   Category, CreateGiftInput, DeviceInput, Gift, LibraryItem, Me, NotificationBox, NotificationsPage, Popup, Rewards, ScratchResult, SongDraft,
-  OnboardingInput, SongDraftInput, Template, TemplateQuery, UpdateMeInput,
+  OnboardingInput, PhoneLogin, PhoneLoginInput, SongDraftInput, Template, TemplateQuery, UpdateMeInput,
 } from './types';
 
 export class ApiError extends Error {
@@ -84,6 +84,9 @@ export const httpApi = {
   getGift: (id: string) => request<Gift>(`/gifts/${id}`),
   verifyPayment: (giftId: string) => request<Gift>('/payments/verify', { method: 'POST', body: JSON.stringify({ giftId }) }),
   listLibrary: () => request<LibraryItem[]>('/library'),
+  /** Signed out: no token, but the error text should be in the app language. */
+  phoneLogin: (input: PhoneLoginInput) =>
+    request<PhoneLogin>('/auth/phone', { method: 'POST', body: JSON.stringify(input), headers: { 'Accept-Language': getAppLanguage() } }, false),
   deleteAccount: () => request<{ ok: boolean }>('/me', { method: 'DELETE' }),
   getMe: () => request<Me>('/me'),
   updateMe: (patch: UpdateMeInput) => request<Me>('/me', { method: 'PATCH', body: JSON.stringify(patch) }),

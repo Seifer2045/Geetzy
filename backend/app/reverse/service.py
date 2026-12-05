@@ -39,6 +39,7 @@ REVIEW_MIN_SEC = 60                 # not worth starting with less time than thi
 DESIGN_TIMEOUT_SEC = 240             # one vision call; analysis takes ~10 s, Vercel allows 300 s
 EST_COST_USD = 0.02                  # rough, for the admin cost dashboard (Claude Haiku, ~12 pictures + thinking)
 PROVIDER = "anthropic"               # ai_requests.provider (cost dashboard + daily cap)
+# Copied in public.sweep_due() (the cron only wakes the sweep when there is work): change both together.
 REDISPATCH_AFTER = timedelta(minutes=2)
 STUCK_AFTER = timedelta(minutes=7)
 

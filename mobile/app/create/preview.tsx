@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEvent } from 'expo';
 import { LinearGradient } from 'expo-linear-gradient';
 import { VideoView } from 'expo-video';
 import Animated, {
@@ -13,6 +12,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { usePlayOnce } from '@/hooks/usePlayOnce';
 import { useSafeVideoPlayer } from '@/hooks/useSafeVideoPlayer';
 import { useGift, useVerifyPayment } from '@/api/hooks';
 import type { Gift } from '@/api/types';
@@ -46,23 +46,27 @@ const CARD = { big: { w: 228, h: 405 }, small: { w: 188, h: 334 } } as const;
 // ---------------------------------------------------------------------------------------------------------------
 // Video card
 
-/** The real rendered video (preview or HD) from the server. Tap to pause/play. */
+/** The real rendered video (preview or HD) from the server. Plays once (no loop), tap to pause / play, Replay at the end. */
 const RealVideo = ({ uri, hd, size }: { uri: string; hd: boolean; size: { w: number; h: number } }) => {
   const t = useT();
   const player = useSafeVideoPlayer(uri, (p) => {
-    p.loop = true;
+    p.loop = false;
     p.play();
   });
-  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  const { isPlaying, ended, toggle } = usePlayOnce(player);
   return (
     <PressableScale
-      onPress={() => (isPlaying ? player.pause() : player.play())}
+      onPress={toggle}
       style={[styles.video, { width: size.w, height: size.h }]}
       accessibilityRole="button"
-      accessibilityLabel={isPlaying ? t.preview.pauseVideo : t.preview.playVideo}
+      accessibilityLabel={ended ? t.common.playAgain : isPlaying ? t.preview.pauseVideo : t.preview.playVideo}
     >
       <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
-      {!isPlaying ? (
+      {ended ? (
+        <View style={styles.play}>
+          <Icon name="refresh" size={22} color={colors.text} />
+        </View>
+      ) : !isPlaying ? (
         <View style={styles.play}>
           <PlayGlyph size={22} />
         </View>

@@ -7,9 +7,7 @@ second look (same pictures) costs a tenth for the repeated part. No temperature:
 """
 from __future__ import annotations
 
-from typing import Any
-
-import anthropic
+from typing import TYPE_CHECKING, Any
 
 from ..config import get_settings
 
@@ -22,6 +20,18 @@ BUDGET_SHARE = 0.75          # task budget = this share of max_tokens: room left
 MIN_TASK_BUDGET = 20_000     # the API's minimum task budget
 TASK_BUDGET_BETA = "task-budgets-2026-03-13"
 EST_COST_USD = 0.005  # rough, shown on the admin cost dashboard only (Haiku: a fix is ~20k tokens in, ~8k out)
+
+
+if TYPE_CHECKING:
+    import anthropic
+
+
+def _sdk():
+    """The Anthropic SDK, imported on first use: it takes ~0.85 s to import (most of a cold start), and only the admin's
+    Fix with AI and the analyzer need it, never the app's API calls."""
+    import anthropic
+
+    return anthropic
 
 
 class ClaudeError(RuntimeError):
@@ -40,6 +50,7 @@ def chat_json(system: str, messages: list[dict[str, Any]], *, max_tokens: int = 
     s = get_settings()
     if not s.anthropic_api_key:
         raise ClaudeError("ANTHROPIC_API_KEY is not set on the backend")
+    anthropic = _sdk()
     client = anthropic.Anthropic(api_key=s.anthropic_api_key, timeout=timeout, max_retries=1)
     output_config: dict[str, Any] = {"effort": effort or s.ai_effort}
     budget = int(max_tokens * BUDGET_SHARE)

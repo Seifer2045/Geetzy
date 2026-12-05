@@ -18,7 +18,7 @@ import {
   TemplateGridSkeleton,
   useTemplateGrid,
 } from '@/components';
-import { useAutoplayRows } from '@/hooks/useAutoplayRows';
+import { peekScrollProps } from '@/hooks/usePeek';
 import { useCategoryTiles } from '@/hooks/useCategoryTiles';
 import { useT } from '@/i18n';
 import { useFontFamily } from '@/i18n/font';
@@ -45,13 +45,11 @@ export default function Explore() {
     [tiles, all, t],
   );
   const top = data; // the admin's order (same as Home and the Create list)
-  const { cardW, cardH, rowHeights } = useTemplateGrid(top.length);
-  // The row in the middle of the screen plays its previews silently.
-  const autoplay = useAutoplayRows(rowHeights);
+  const { cardW, cardH } = useTemplateGrid();
   const open = (tpl: Template) => router.push({ pathname: '/create/template/[id]', params: { id: tpl.id } });
 
   return (
-    <Screen glow="violet" bottomInset={TAB_BAR_SPACE} contentStyle={{ gap: 18 }} scrollProps={autoplay.scrollProps}>
+    <Screen glow="violet" bottomInset={TAB_BAR_SPACE} contentStyle={{ gap: 18 }} scrollProps={peekScrollProps}>
       <Animated.View entering={enterUp(stagger(0))} style={styles.header}>
         <AppText variant="h1" style={{ flex: 1 }}>
           {t.explore.title}
@@ -91,7 +89,7 @@ export default function Explore() {
         </Animated.View>
       ) : null}
 
-      <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12 }} onLayout={autoplay.onSectionLayout}>
+      <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12 }}>
         <SectionHeader title={query ? t.explore.resultsFor(query) : t.explore.topThisWeek} />
         {isLoading ? (
           <TemplateGridSkeleton cardW={cardW} cardH={cardH} />
@@ -105,8 +103,6 @@ export default function Explore() {
             cardW={cardW}
             cardH={cardH}
             onPress={open}
-            activeRow={autoplay.activeRow}
-            onLayout={autoplay.onGridLayout}
           />
         )}
       </Animated.View>

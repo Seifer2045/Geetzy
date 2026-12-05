@@ -40,6 +40,8 @@ PROGRESS = {
     "paid": 1.0,
     "failed": 0.0,
 }
+# The cron only calls the sweep when public.sweep_due() (migration 20261222000000_cron_savings.sql) sees work, using
+# these same limits. Change both together (tests/test_sweep_due.py checks them).
 RETRY_AFTER = timedelta(seconds=60)
 STUCK_AFTER = timedelta(minutes=6)  # longer than the 300 s function limit
 POLL_RENDER_AFTER = timedelta(minutes=3)
@@ -380,8 +382,12 @@ def sweep() -> dict[str, int]:
             on_render_done(job["id"], success=False, video_url=None, error=movie["error"] or "Render timed out")
 
     # 4) paid gifts without HD and no HD render in progress → (re)start HD, max 3 tries
-    paid = db().table("gifts").select("*").eq("status", "paid").is_("hd_path", "null").limit(5).execute().data
+    #    Oldest first, and gifts whose HD already failed 3 times are skipped without using up the 5 starts per run
+    #    (before, 5 such gifts blocked every other paid gift).
+    paid = db().table("gifts").select("*").eq("status", "paid").is_("hd_path", "null").order("updated_at").limit(25).execute().data
     for g in paid:
+        if done["hd_started"] >= 5:
+            break
         jobs = db().table("render_jobs").select("status").eq("gift_id", g["id"]).eq("kind", "hd").execute().data
         if any(j["status"] in ("pending", "running") for j in jobs) or sum(j["status"] == "error" for j in jobs) >= MAX_ATTEMPTS:
             continue

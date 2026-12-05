@@ -20,7 +20,7 @@ import {
   useTemplateGrid,
   Vinyl,
 } from '@/components';
-import { useAutoplayRows } from '@/hooks/useAutoplayRows';
+import { peekScrollProps } from '@/hooks/usePeek';
 import { useT } from '@/i18n';
 import { colors, enterUp, fonts, gradients, radius, screenPadding, shadows, stagger } from '@/theme';
 import { greeting, initials } from '@/utils/format';
@@ -37,15 +37,13 @@ export default function Home() {
   const t = useT();
   const tiles = useCategoryTiles();
   const { data: picks = [], isLoading } = useHome();
-  const { cardW, cardH, rowHeights } = useTemplateGrid(picks.length);
-  // The grid row in the middle of the screen plays its previews silently (as on Explore).
-  const autoplay = useAutoplayRows(rowHeights);
+  const { cardW, cardH } = useTemplateGrid();
   const name = useDisplayName(); // the name confirmed in onboarding
   const firstName = name.split(' ')[0] || t.home.there;
   const unread = useUnreadCount();
 
   return (
-    <Screen glow="top" bottomInset={TAB_BAR_SPACE} contentStyle={{ gap: 22 }} scrollProps={autoplay.scrollProps}>
+    <Screen glow="top" bottomInset={TAB_BAR_SPACE} contentStyle={{ gap: 22 }} scrollProps={peekScrollProps}>
       {/* Header */}
       <Animated.View entering={enterUp(stagger(0))} style={styles.header}>
         <Avatar text={initials(name || 'R')[0] ?? 'R'} />
@@ -137,7 +135,7 @@ export default function Home() {
 
       {/* Top templates: the admin's Home list, in its order, as a grid (admin → Home screen) */}
       {isLoading || picks.length > 0 ? (
-        <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12 }} onLayout={autoplay.onSectionLayout}>
+        <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12 }}>
           <SectionHeader title={t.home.topTemplates} action={t.common.seeAll} onAction={() => router.push('/(tabs)/explore')} />
           {isLoading ? (
             <TemplateGridSkeleton cardW={cardW} cardH={cardH} />
@@ -147,8 +145,6 @@ export default function Home() {
               cardW={cardW}
               cardH={cardH}
               onPress={openTemplate}
-              activeRow={autoplay.activeRow}
-              onLayout={autoplay.onGridLayout}
             />
           )}
         </Animated.View>

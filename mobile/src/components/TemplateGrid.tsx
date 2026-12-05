@@ -1,23 +1,18 @@
-import { useMemo } from 'react';
-import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import type { Template } from '@/api/types';
 import { useT } from '@/i18n';
 import { colors, enterUp, radius, screenPadding } from '@/theme';
-import { TEMPLATE_ASPECT, TEMPLATE_CARD_INFO_H, TemplateCard } from './TemplateCard';
+import { TEMPLATE_ASPECT, TemplateCard } from './TemplateCard';
 
 export const GRID_GAP = 12;
 
-/** Card size for a 2-column grid across the screen (Home, Explore), and the row heights useAutoplayRows needs. */
-export function useTemplateGrid(count: number) {
+/** Card size for a 2-column grid across the screen (Home, Explore). */
+export function useTemplateGrid() {
   const { width } = useWindowDimensions();
   const cardW = (width - screenPadding * 2 - GRID_GAP) / 2;
   const cardH = Math.round(cardW * TEMPLATE_ASPECT);
-  const rowHeights = useMemo(
-    () => Array.from({ length: Math.ceil(count / 2) }, () => cardH + TEMPLATE_CARD_INFO_H + GRID_GAP),
-    [count, cardH],
-  );
-  return { cardW, cardH, rowHeights };
+  return { cardW, cardH };
 }
 
 type Props = {
@@ -25,19 +20,15 @@ type Props = {
   cardW: number;
   cardH: number;
   onPress: (t: Template) => void;
-  /** The grid row whose previews play (useAutoplayRows().activeRow). */
-  activeRow?: number;
-  /** useAutoplayRows().onGridLayout */
-  onLayout?: (e: LayoutChangeEvent) => void;
 };
 
-/** Two columns of template cards in the given order. */
-export function TemplateGrid({ templates, cardW, cardH, onPress, activeRow = -1, onLayout }: Props) {
+/** Two columns of template cards in the given order. Previews play only on a long-press (TemplateCard). */
+export function TemplateGrid({ templates, cardW, cardH, onPress }: Props) {
   return (
-    <View style={styles.grid} onLayout={onLayout}>
+    <View style={styles.grid}>
       {templates.map((t, i) => (
         <Animated.View key={t.id} entering={enterUp(i * 60)}>
-          <TemplateCard template={t} width={cardW} height={cardH} onPress={onPress} playing={activeRow === Math.floor(i / 2)} />
+          <TemplateCard template={t} width={cardW} height={cardH} onPress={onPress} />
         </Animated.View>
       ))}
     </View>

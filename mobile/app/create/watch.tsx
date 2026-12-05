@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEvent } from 'expo';
@@ -6,26 +6,29 @@ import { StatusBar } from 'expo-status-bar';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { VideoView } from 'expo-video';
+import { usePlayOnce } from '@/hooks/usePlayOnce';
 import { useSafeVideoPlayer } from '@/hooks/useSafeVideoPlayer';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTemplate } from '@/api/hooks';
 import type { Template } from '@/api/types';
-import { AppText, Button, IconButton, PlayGlyph, PressableScale } from '@/components';
+import { AppText, Button, Icon, IconButton, PlayGlyph, PressableScale } from '@/components';
 import { useT } from '@/i18n';
 import { colors, screenPadding } from '@/theme';
 
 /** "0:07" style time label. */
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
-/** Full-screen sample video of a template. Tap to pause / play, loops, plays with sound. */
+/** Full-screen sample video of a template. Plays once with sound (no loop), tap to pause / play, Replay at the end.
+ * Kept on the phone after the first download (the same file as the card's long-press peek). */
 const TemplateVideo = ({ uri, fallbackSec }: { uri: string; fallbackSec: number }) => {
   const tr = useT();
-  const player = useSafeVideoPlayer(uri, (p) => {
-    p.loop = true;
+  const source = useMemo(() => ({ uri, useCaching: true }), [uri]);
+  const player = useSafeVideoPlayer(source, (p) => {
+    p.loop = false;
     p.timeUpdateEventInterval = 0.25;
     p.play();
   });
-  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  const { isPlaying, ended, toggle } = usePlayOnce(player);
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   const { currentTime } = useEvent(player, 'timeUpdate', {
     currentTime: player.currentTime,
@@ -37,22 +40,29 @@ const TemplateVideo = ({ uri, fallbackSec }: { uri: string; fallbackSec: number 
   const progress = Math.min(1, Math.max(0, currentTime / duration));
 
   if (status === 'error') {
-    return <Message text={tr.create.playError} onRetry={() => player.replace(uri)} />;
+    return <Message text={tr.create.playError} onRetry={() => player.replace(source)} />;
   }
 
   return (
     <>
       <PressableScale
-        onPress={() => (isPlaying ? player.pause() : player.play())}
+        onPress={toggle}
         style={StyleSheet.absoluteFill}
         scaleTo={1}
         accessibilityRole="button"
-        accessibilityLabel={isPlaying ? tr.create.pausePreview : tr.create.playPreview}
+        accessibilityLabel={ended ? tr.common.playAgain : isPlaying ? tr.create.pausePreview : tr.create.playPreview}
       >
         <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
         {status !== 'readyToPlay' ? (
           <View style={styles.center}>
             <ActivityIndicator color={colors.pink} size="large" />
+          </View>
+        ) : ended ? (
+          <View style={[styles.center, { gap: 10 }]}>
+            <View style={styles.play}>
+              <Icon name="refresh" size={28} color={colors.text} />
+            </View>
+            <AppText variant="label">{tr.common.playAgain}</AppText>
           </View>
         ) : !isPlaying ? (
           <View style={styles.center}>
