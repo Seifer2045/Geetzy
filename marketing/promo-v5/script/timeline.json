@@ -1,0 +1,122 @@
+{
+ "duration": 45.0,
+ "music_offset": 0.0,
+ "scenes": [
+  {
+   "id": "S1",
+   "name": "The curiosity hook",
+   "start": 0,
+   "end": 5
+  },
+  {
+   "id": "S2",
+   "name": "Photos into a story",
+   "start": 5,
+   "end": 9
+  },
+  {
+   "id": "S3",
+   "name": "Meet Geetzy",
+   "start": 9,
+   "end": 12
+  },
+  {
+   "id": "S4",
+   "name": "Camera Love Story template",
+   "start": 12,
+   "end": 21
+  },
+  {
+   "id": "S5",
+   "name": "Every photo has a story",
+   "start": 21,
+   "end": 27
+  },
+  {
+   "id": "S6",
+   "name": "Just a few taps",
+   "start": 27,
+   "end": 32
+  },
+  {
+   "id": "S7",
+   "name": "The hero video",
+   "start": 32,
+   "end": 40
+  },
+  {
+   "id": "S8",
+   "name": "Preview, share",
+   "start": 40,
+   "end": 42
+  },
+  {
+   "id": "S9",
+   "name": "End card",
+   "start": 42,
+   "end": 45
+  }
+ ],
+ "vo": [
+  {
+   "line": 0,
+   "from_word": 0,
+   "at": 0.4
+  },
+  {
+   "line": 1,
+   "from_word": 0,
+   "at": 4.95
+  },
+  {
+   "line": 2,
+   "from_word": 0,
+   "at": 9.6
+  },
+  {
+   "line": 3,
+   "from_word": 0,
+   "at": 12.3
+  },
+  {
+   "line": 3,
+   "from_word": 6,
+   "at": 15.2
+  },
+  {
+   "line": 3,
+   "from_word": 10,
+   "at": 17.9
+  },
+  {
+   "line": 4,
+   "from_word": 0,
+   "at": 21.5
+  },
+  {
+   "line": 5,
+   "from_word": 0,
+   "at": 27.3
+  },
+  {
+   "line": 5,
+   "from_word": 5,
+   "at": 29.7
+  },
+  {
+   "line": 6,
+   "from_word": 0,
+   "at": 32.5
+  },
+  {
+   "line": 7,
+   "from_word": 0,
+   "at": 39.9
+  },
+  {
+   "line": 8,
+   "from_word": 0,
+   "at": 42.35
+  }
+ ]
+}

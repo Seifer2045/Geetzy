@@ -46,7 +46,8 @@ const Row = ({ label, index, y, onPress }: { label: string; index: number; y: Sh
   return (
     <PressableScale onPress={onPress} scaleTo={1} style={styles.row} importantForAccessibility="no">
       <Animated.View style={anim}>
-        <AppText variant="title" style={styles.rowText} numberOfLines={1}>
+        {/* Capped at 1.3x, so the 44 dp row always holds the line (also in Hindi); long month names shrink to fit. */}
+        <AppText variant="title" style={styles.rowText} numberOfLines={1} maxScale={1.3} adjustsFontSizeToFit minimumFontScale={0.75}>
           {label}
         </AppText>
       </Animated.View>
@@ -158,6 +159,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,77,141,0.45)',
   },
   row: { height: WHEEL_ITEM_H, alignItems: 'center', justifyContent: 'center' },
-  rowText: { fontSize: 19 },
+  rowText: { fontSize: 19, paddingHorizontal: 4 },
   fade: { position: 'absolute', left: 0, right: 0, height: PAD - 6 },
 });

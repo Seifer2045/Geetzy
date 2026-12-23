@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { router } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
@@ -27,7 +27,6 @@ import {
   GlassCard,
   GradientFill,
   Icon,
-  Lottie,
   PressableScale,
   Screen,
   Segmented,
@@ -35,10 +34,10 @@ import {
   StepRail,
   StepSlide,
   StickyFooter,
-  STICKY_FOOTER_SPACE,
   TopBar,
   showAlert,
   type IconName,
+  BrandLoader,
 } from '@/components';
 import { env } from '@/config/env';
 import { LANGUAGES, MAX_IDEA, MAX_TRAITS, MOODS, MUSIC_STYLES, RELATIONSHIPS, SINGERS, TRAITS } from '@/constants/catalog';
@@ -46,7 +45,7 @@ import { useStartGift } from '@/hooks/useStartGift';
 import { useFontFamily } from '@/i18n/font';
 import { useT, type Messages } from '@/i18n';
 import { giftWords, useCreateFlow } from '@/store/createFlow';
-import { colors, enterUp, exitUp, fonts, gradients, layout, radius, screenPadding, spacing, stagger } from '@/theme';
+import { colors, enterUp, exitUp, FONT_CAP_TEXT, FONT_CAP_TIGHT, fonts, gradients, layout, radius, screenPadding, spacing, stagger, useLayout } from '@/theme';
 import { formatTime } from '@/utils/format';
 import { songTitle } from '@/utils/lyrics';
 
@@ -141,18 +140,18 @@ const Shake = ({ trigger, on, children }: { trigger: number; on: boolean; childr
  */
 const GroupHead = ({ title, done, need, count, attention = false }: { title: string; done?: boolean; need?: string; count?: string; attention?: boolean }) => (
   <View style={styles.groupHead}>
-    <AppText variant="label" style={styles.question} accessibilityRole="header">
+    <AppText variant="label" style={styles.question} maxScale={FONT_CAP_TIGHT} accessibilityRole="header">
       {title}
     </AppText>
     {count ? (
-      <AppText variant="caption" color="faint">
+      <AppText variant="caption" color="faint" maxScale={FONT_CAP_TIGHT}>
         {count}
       </AppText>
     ) : null}
     {done ? (
       <Icon name="check" size={14} strokeWidth={2.8} color={colors.success} />
     ) : need ? (
-      <AppText variant="caption" style={{ color: attention ? colors.pinkSoft : colors.faint }}>
+      <AppText variant="caption" maxScale={FONT_CAP_TIGHT} style={{ color: attention ? colors.pinkSoft : colors.faint, flexShrink: 0 }}>
         {need}
       </AppText>
     ) : null}
@@ -178,7 +177,9 @@ const AiSongPanel = ({ making, error, active, reached, onSelect, dir, nudge, att
   const t = tr.song;
   const inputFont = useFontFamily(fonts.medium);
   const flow = useCreateFlow();
-  const { width } = useWindowDimensions();
+  // contentWidth: the screen's centred column (tablets); narrow phone / big font = mood tiles 2 × 2.
+  const { contentWidth: width, isNarrow, isLargeText } = useLayout();
+  const moodGrid = isNarrow || isLargeText;
   const words = giftWords(flow);
   const name = words.recipientName || t.them;
   const short = clip(name, 14);
@@ -263,7 +264,7 @@ const AiSongPanel = ({ making, error, active, reached, onSelect, dir, nudge, att
         <>
           <View style={styles.group}>
             <GroupHead title={t.mood} done />
-            <View style={styles.moodRow} accessibilityRole="radiogroup">
+            <View style={[styles.moodRow, moodGrid && styles.moodGrid]} accessibilityRole="radiogroup">
               {MOODS.map((m) => {
                 const on = flow.mood === m.id;
                 return (
@@ -271,13 +272,13 @@ const AiSongPanel = ({ making, error, active, reached, onSelect, dir, nudge, att
                     key={m.id}
                     onPress={() => flow.set({ mood: m.id })}
                     haptic="selection"
-                    style={[styles.mood, on && styles.moodOn]}
+                    style={[styles.mood, moodGrid && styles.moodHalf, on && styles.moodOn]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: on }}
                     accessibilityLabel={t.moodA11y(m.label)}
                   >
                     <Icon name={m.icon} size={20} color={on ? colors.text : colors.textSecondary} />
-                    <AppText variant="caption" style={{ color: on ? colors.text : colors.textSecondary }}>
+                    <AppText variant="caption" align="center" numberOfLines={2} maxScale={FONT_CAP_TIGHT} style={{ color: on ? colors.text : colors.textSecondary }}>
                       {m.label}
                     </AppText>
                   </PressableScale>
@@ -304,6 +305,7 @@ const AiSongPanel = ({ making, error, active, reached, onSelect, dir, nudge, att
             selectionColor={colors.pink}
             multiline
             maxLength={MAX_IDEA}
+            maxFontSizeMultiplier={FONT_CAP_TEXT}
             style={[styles.ideaInput, { fontFamily: inputFont }]}
             accessibilityLabel={t.ideaA11y}
           />
@@ -344,7 +346,7 @@ const AiSongPanel = ({ making, error, active, reached, onSelect, dir, nudge, att
           </>
         ) : making ? (
           <View style={styles.playerNote}>
-            <Lottie name="equalizer" style={{ width: 36, height: 36 }} />
+            <BrandLoader size={36} />
             <AppText variant="caption" color="textSecondary" style={{ flex: 1 }} accessibilityLiveRegion="polite">
               {t.writing(name)}
             </AppText>
@@ -525,7 +527,7 @@ const TemplateSongPanel = ({
   speaksName?: boolean;
 }) => {
   const t = useT().song;
-  const { width } = useWindowDimensions();
+  const { contentWidth: width } = useLayout();
   return (
     <Animated.View entering={enterUp(0)} exiting={exitUp} style={{ gap: 14 }}>
       <View style={styles.playerCard}>
@@ -657,7 +659,6 @@ export default function Song() {
     <Screen
       scrollRef={scrollRef}
       glow="violet"
-      bottomInset={STICKY_FOOTER_SPACE + (isUpload ? 40 : !templateSong && !flow.songDraft && missing ? 26 : 0)}
       contentStyle={{ gap: 12 }}
       footer={
         <StickyFooter>
@@ -684,7 +685,7 @@ export default function Song() {
             {missing ? (
               <Animated.View key={missing} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={styles.footerHint}>
                 <Icon name="info" size={13} color={triedOn === active ? colors.pinkSoft : colors.muted} />
-                <AppText variant="caption" style={{ color: triedOn === active ? colors.pinkSoft : colors.muted }} accessibilityLiveRegion="polite">
+                <AppText variant="caption" style={{ color: triedOn === active ? colors.pinkSoft : colors.muted, flexShrink: 1 }} accessibilityLiveRegion="polite">
                   {t.toContinue(missingText(t, missing, short, forSelf))}
                 </AppText>
               </Animated.View>
@@ -777,7 +778,7 @@ const styles = StyleSheet.create({
   playerCard: { borderRadius: radius.xl + 2, padding: 14, gap: 12, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,77,141,0.35)' },
   playerShine: { position: 'absolute', width: 180, height: 180, borderRadius: 90, top: -80, right: -40, backgroundColor: 'rgba(255,77,141,0.18)' },
   playerHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  generating: { height: 54, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  generating: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12 },
   playerNote: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 8 },
   railBlock: { gap: 12, paddingHorizontal: 2 },
   forRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -786,9 +787,14 @@ const styles = StyleSheet.create({
   // The questions ("Who is Chotu to you?") use the display face, bold, so they read as the thing to answer.
   question: { flex: 1, fontFamily: fonts.display, fontSize: 17, lineHeight: 22, color: colors.text, includeFontPadding: false },
   moodRow: { flexDirection: 'row', gap: 8 },
+  moodGrid: { flexWrap: 'wrap' },
+  // Two per row: (100% - 8 gap) / 2.
+  moodHalf: { flex: 0, flexBasis: '48%', flexGrow: 1 },
   mood: {
     flex: 1,
-    height: 64,
+    minHeight: 64,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
@@ -813,7 +819,7 @@ const styles = StyleSheet.create({
   recapRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   recapIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,77,141,0.12)' },
   footerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  footerHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 10 },
+  footerHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 10, paddingHorizontal: spacing.sm },
   backBtn: {
     width: layout.buttonHeight,
     height: layout.buttonHeight,

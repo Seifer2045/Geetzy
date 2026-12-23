@@ -104,6 +104,8 @@ export const useVerifyPayment = () => {
     mutationFn: (giftId: string) => api.verifyPayment(giftId),
     onSuccess: (gift) => {
       qc.setQueryData(queryKeys.gift(gift.id), gift);
+      // Also re-read it from the server, so the preview screen never stays on "pay" after a successful unlock.
+      void qc.invalidateQueries({ queryKey: queryKeys.gift(gift.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.library });
       void qc.invalidateQueries({ queryKey: ['rewards'] }); // a voucher or free video may have been used
     },

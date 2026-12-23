@@ -25,7 +25,7 @@ from ..config import get_settings
 from ..db import TEMPLATE_BUCKET, db, one, public_url, upload_bytes
 from ..providers import claude
 from ..services import json_fix
-from ..video import fonts
+from ..video import fonts, overlays
 from . import analyze as analyze_mod
 from . import design as design_mod
 from . import frame as frame_mod
@@ -37,7 +37,7 @@ MAX_VIDEO_BYTES = 100 * 1024 * 1024
 REVIEW_BUDGET_SEC = 250             # from the first Claude call; measuring (~10-20 s) runs before it, Vercel stops at 300 s
 REVIEW_MIN_SEC = 60                 # not worth starting with less time than this
 DESIGN_TIMEOUT_SEC = 240             # one vision call; analysis takes ~10 s, Vercel allows 300 s
-EST_COST_USD = 0.02                  # rough, for the admin cost dashboard (Claude Haiku, ~12 pictures + thinking)
+EST_COST_USD = 0.55                  # rough, for the admin cost dashboard (Claude Opus 5.5 standard speed, ~8 pictures + thinking)
 PROVIDER = "anthropic"               # ai_requests.provider (cost dashboard + daily cap)
 # Copied in public.sweep_due() (the cron only wakes the sweep when there is work): change both together.
 REDISPATCH_AFTER = timedelta(minutes=2)
@@ -145,7 +145,8 @@ def _design(aid: str, row: dict, measurements: dict, images: list[tuple[str, byt
     started = time.monotonic()
     first = design_mod.messages(measurements, images, bpm=row.get("bpm"), direction=row.get("direction") or "")
     try:
-        reply = claude.chat_json(design_mod.SYSTEM, first, model=model, effort=s.ai_design_effort, timeout=DESIGN_TIMEOUT_SEC)
+        reply = claude.chat_json(design_mod.SYSTEM, first, model=model, effort=s.ai_design_effort, timeout=DESIGN_TIMEOUT_SEC,
+                                 speed=s.ai_design_speed)
         _log_ai(model, True, started, None)
     except claude.ClaudeError as e:
         _log_ai(model, False, started, str(e))
@@ -157,6 +158,11 @@ def _design(aid: str, row: dict, measurements: dict, images: list[tuple[str, byt
         if dropped:
             result.breakdown["notes"] = [*(result.breakdown.get("notes") or []),
                                          f"Removed font links that do not open: {', '.join(dropped)}."]
+        try:  # the film strip / frame / light-leak graphics must exist in storage before a preview renders
+            overlays.ensure_in(result.movie)
+        except Exception as e:  # noqa: BLE001 — the design is still useful; the admin can retry the preview
+            log.warning("overlay upload failed for analysis %s: %s", aid, e)
+            result.breakdown.setdefault("notes", []).append("Could not upload the effect graphics; a preview may miss them.")
     form = {**result.form, "movie_format": "shotstack"}  # results made before the Shotstack switch have no such mark
     fields: dict[str, Any] = {"breakdown": result.breakdown, "form": form, "movie_json": result.movie,
                               "validation_errors": result.errors, "model": model}
@@ -182,7 +188,7 @@ def _review(result: "design_mod.Design", reply: str, first: list, measurements: 
     t = time.monotonic()
     try:
         again = claude.chat_json(design_mod.SYSTEM, design_mod.review_messages(first, reply, missing), model=model,
-                                 effort=get_settings().ai_design_effort, timeout=left)
+                                 effort=get_settings().ai_design_effort, timeout=left, speed=get_settings().ai_design_speed)
         _log_ai(model, True, t, None)
         better = design_mod.build(again, measurements=measurements, bpm=row.get("bpm"))
     except (claude.ClaudeError, design_mod.DesignError) as e:
@@ -225,7 +231,8 @@ def run(aid: str) -> str:
             return "prepare"
         if stage == "repair" and row.get("movie_json"):
             return _repair(aid, row)
-        if row.get("measurements") and row.get("sheet_paths"):
+        fresh = int((row.get("measurements") or {}).get("version") or 1) >= analyze_mod.MEASURE_VERSION
+        if row.get("measurements") and row.get("sheet_paths") and fresh:
             measurements, images = row["measurements"], _images(row["sheet_paths"])
         else:
             measurements, images = _analyze(aid, row)

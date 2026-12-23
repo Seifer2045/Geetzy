@@ -7,10 +7,15 @@ html, body { background: #0A0A0F; color: #fff; }
 select option { background: #1A1724; color: #fff; }
 button:focus-visible, summary:focus-visible, a:focus-visible, .swatch:focus-visible { outline: 2px solid #7C5CFF; outline-offset: 2px; }
 summary::-webkit-details-marker { display: none; }
-body { font-family: Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+/* Public legal pages (/terms, /privacy): contents links glide to their section. */
+html:has(.legal-page) { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html:has(.legal-page) { scroll-behavior: auto; } }
+body { font-family: var(--font-inter), Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 
 @layer components {
-  .card { @apply rounded-2xl border border-line bg-white/[0.06] backdrop-blur; }
+  /* No backdrop-blur: the page background is flat, so the blur drew nothing but cost a lot while scrolling long tables. */
+  .card { @apply rounded-2xl border border-line bg-white/[0.06]; }
+  .skel { @apply animate-pulse rounded-lg bg-white/[0.07]; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition active:scale-[0.97] disabled:opacity-50; }
   .btn-primary { @apply btn bg-brand text-white shadow-glow; }
   .btn-glass { @apply btn border border-line bg-white/[0.06] text-ink hover:bg-white/10; }

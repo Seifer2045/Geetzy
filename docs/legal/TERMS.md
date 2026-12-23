@@ -85,6 +85,7 @@ You also must not try to break, overload, copy or reverse-engineer the app or th
 - **If something goes wrong:** If you paid and the HD video was not delivered, or it is clearly broken because of a fault on our side, we will make it again. If we cannot, we will refund the payment through Google Play.
 - **How to ask:** Send any payment request only by email to factoryofapps.info@gmail.com, from the email address or phone number linked to your account, within 7 days of the purchase, with the Google Play order ID. Requests made through reviews, social media or other channels cannot be handled.
 - **App store refunds:** Refund requests made directly to Google Play are decided under Google Play’s policies.
+- **Full policy:** Our Refund & Cancellation Policy explains all of this step by step, including how to ask for a refund.
 
 ## 10. Intellectual property
 

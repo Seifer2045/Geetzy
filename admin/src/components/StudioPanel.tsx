@@ -70,7 +70,7 @@ export function StudioPanel({
         <h2 className="text-sm font-semibold text-ink-2">Real preview &amp; publish</h2>
         <span className={`pill ${published ? 'text-ok' : 'text-gold'}`}>{published ? 'Published' : 'Draft'}</span>
       </div>
-      <p className="text-xs text-ink-faint">Works on the saved version — press <b>Save changes</b> first if you edited the form. A video preview uses Shotstack render credits (free on the stage sandbox) and one ElevenLabs song if the template uses an AI song.</p>
+      <p className="text-xs text-ink-faint">Works on the saved version — press <b>Save changes</b> first if you edited the form. A video preview uses paid Shotstack render credits and one ElevenLabs song if the template uses an AI song.</p>
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* ART */}
@@ -166,7 +166,7 @@ export function StudioPanel({
 
           <h3 className="pt-2 text-sm font-semibold">3. Publish</h3>
           {published ? (
-            <button className="btn-danger w-full" disabled={pending} onClick={() => run(() => setPublished(id, false), { status: 'draft' })}>Unpublish (back to draft)</button>
+            <button className="btn-danger w-full" disabled={pending} onClick={() => { if (window.confirm('Unpublish this template? It disappears from the app right away.')) run(() => setPublished(id, false), { status: 'draft' }); }}>Unpublish (back to draft)</button>
           ) : (
             <button className="btn-primary w-full" disabled={pending || !ready} onClick={() => run(() => setPublished(id, true), { status: 'published' })}>
               Publish to the app

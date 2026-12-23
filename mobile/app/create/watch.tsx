@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEvent } from 'expo';
 import { StatusBar } from 'expo-status-bar';
@@ -11,7 +11,7 @@ import { useSafeVideoPlayer } from '@/hooks/useSafeVideoPlayer';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTemplate } from '@/api/hooks';
 import type { Template } from '@/api/types';
-import { AppText, Button, Icon, IconButton, PlayGlyph, PressableScale } from '@/components';
+import { AppText, Button, Icon, IconButton, PlayGlyph, PressableScale, BrandLoader } from '@/components';
 import { useT } from '@/i18n';
 import { colors, screenPadding } from '@/theme';
 
@@ -55,7 +55,7 @@ const TemplateVideo = ({ uri, fallbackSec }: { uri: string; fallbackSec: number 
         <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
         {status !== 'readyToPlay' ? (
           <View style={styles.center}>
-            <ActivityIndicator color={colors.pink} size="large" />
+            <BrandLoader size={72} />
           </View>
         ) : ended ? (
           <View style={[styles.center, { gap: 10 }]}>
@@ -85,7 +85,7 @@ const Progress = ({ progress, current, total }: { progress: number; current: num
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${progress * 100}%` }]} />
       </View>
-      <AppText variant="micro" color="muted">{`${clock(current)} / ${clock(total)}`}</AppText>
+      <AppText variant="micro" color="muted" maxScale={1.1}>{`${clock(current)} / ${clock(total)}`}</AppText>
     </View>
   );
 };
@@ -139,7 +139,7 @@ export default function WatchTemplate() {
       <StatusBar hidden />
       {isLoading || !ready ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.pink} size="large" />
+          <BrandLoader size={72} />
         </View>
       ) : t ? (
         <Body t={t} />

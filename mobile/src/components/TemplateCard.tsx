@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Template } from '@/api/types';
 import { useT } from '@/i18n';
-import { colors, radius, spacing } from '@/theme';
+import { colors, FONT_CAP_TIGHT, radius, spacing } from '@/theme';
 import { AppText } from './AppText';
 import { Icon, PlayGlyph } from './Icon';
 import { PreviewMedia } from './PreviewMedia';
@@ -14,8 +14,6 @@ import { usePeek } from '@/hooks/usePeek';
 
 /** Previews are 9:16 phone videos: the card shows the whole frame, nothing cropped. */
 export const TEMPLATE_ASPECT = 16 / 9;
-/** Name + details under the media (fixed, so grids can work out row heights). */
-export const TEMPLATE_CARD_INFO_H = 46;
 
 type Props = {
   template: Template;
@@ -78,22 +76,24 @@ export const TemplateCard = memo(({ template, width, height, onPress, selected }
         <View style={styles.bottom}>
           <View style={styles.glassPill}>
             {live ? <View style={styles.liveDot} /> : <Icon name="clock" size={11} />}
-            <AppText variant="micro">{`0:${String(template.durationSec).padStart(2, '0')}`}</AppText>
+            <AppText variant="micro" maxScale={1.1}>{`0:${String(template.durationSec).padStart(2, '0')}`}</AppText>
           </View>
           {template.trending && !tag ? (
             <View style={styles.glassPill}>
               <Icon name="bolt" size={11} color={colors.gold} />
-              <AppText variant="micro">{t.components.templateCard.hot}</AppText>
+              <AppText variant="micro" maxScale={1.1} numberOfLines={1} style={{ flexShrink: 1 }}>
+                {t.components.templateCard.hot}
+              </AppText>
             </View>
           ) : null}
         </View>
       </View>
 
       <View style={styles.info}>
-        <AppText variant="label" style={styles.name} numberOfLines={1}>
+        <AppText variant="label" style={styles.name} numberOfLines={1} maxScale={FONT_CAP_TIGHT}>
           {template.name}
         </AppText>
-        <AppText variant="caption" color="muted" numberOfLines={1} style={styles.meta}>
+        <AppText variant="caption" color="muted" numberOfLines={1} maxScale={FONT_CAP_TIGHT} style={styles.meta}>
           {t.components.templateCard.meta(photos)}
         </AppText>
       </View>
@@ -118,14 +118,17 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     left: 10,
+    right: 10,
+    alignItems: 'flex-start',
     shadowColor: '#000',
     shadowOpacity: 0.35,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  bottom: { position: 'absolute', bottom: 10, left: 10, right: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  bottom: { position: 'absolute', bottom: 10, left: 10, right: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
   glassPill: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -149,7 +152,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingLeft: 2,
   },
-  info: { height: TEMPLATE_CARD_INFO_H, paddingTop: spacing.sm, paddingHorizontal: 2 },
+  // Grows with the font size (no fixed height), so the name never spills into the next grid row.
+  info: { paddingTop: spacing.sm, paddingBottom: 2, paddingHorizontal: 2 },
   name: { fontSize: 14, lineHeight: 19 },
   meta: { fontSize: 11, lineHeight: 15, marginTop: 1 },
 });

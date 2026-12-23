@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
 import { Redirect, Tabs } from 'expo-router';
-import { View } from 'react-native';
 import { useOnboardingGate, useSyncAppLanguage } from '@/api/hooks';
-import { PopupHost, PushPrompt, TabBar } from '@/components';
+import { LoadingView, PopupHost, PushPrompt, TabBar } from '@/components';
 import { useT } from '@/i18n';
 import { takePendingRoute } from '@/notifications/push';
 import { useAuthStore } from '@/store/auth';
@@ -20,7 +19,7 @@ export default function TabsLayout() {
   if (!user) return <Redirect href="/(auth)/login" />;
   // First sign-in (and existing users once): name, date of birth, language. Waits for /me only on a new phone.
   if (gate === 'onboard') return <Redirect href="/onboarding" />;
-  if (gate === 'wait') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (gate === 'wait') return <LoadingView fill />;
   return (
     <>
       <Tabs

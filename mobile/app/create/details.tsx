@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -16,23 +16,23 @@ import {
   GradientFill,
   Icon,
   Input,
-  Lottie,
   PressableScale,
   Screen,
   Segmented,
   StickyFooter,
-  STICKY_FOOTER_SPACE,
   Toggle,
   TopBar,
   WhoForSheet,
   dateCopy,
   showAlert,
   type IconName,
+  BrandBars,
+  BrandLoader,
 } from '@/components';
 import { useAppLanguage, useT, type Messages } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { firstName, giftWords, useCreateFlow, type ForWhom, type PickedPhoto } from '@/store/createFlow';
-import { colors, enterUp, exitUp, gradients, radius, screenPadding, spacing, stagger } from '@/theme';
+import { colors, enterUp, exitUp, FONT_CAP_TIGHT, gradients, radius, screenPadding, spacing, stagger, useLayout } from '@/theme';
 
 const CARD_PAD = spacing.md + 2;
 const GAP = 8;
@@ -84,9 +84,10 @@ const range = (min: number, max: number) => (min === max ? `${min}` : `${min}–
 // ---------------------------------------------------------------- mosaic maths
 // 4 columns. Slot 0 = cover (2×2 cells), slots 1–4 = the right 2×2, then rows of 4. Empty = one wide "Add photos" tile.
 type Frame = { left: number; top: number; width: number; height: number };
+/** The empty "Add photos" tile at normal font size (it grows with the font: icon + title + hint must fit). */
 const EMPTY_HEIGHT = 150;
 
-const mosaic = (innerWidth: number) => {
+const mosaic = (innerWidth: number, emptyHeight = EMPTY_HEIGHT) => {
   const s = (innerWidth - GAP * 3) / 4;
   const h = s * 1.15;
   const frame = (i: number): Frame => {
@@ -99,9 +100,9 @@ const mosaic = (innerWidth: number) => {
     const j = i - 5;
     return { left: (j % 4) * (s + GAP), top: (h + GAP) * (2 + Math.floor(j / 4)), width: s, height: h };
   };
-  const empty: Frame = { left: 0, top: 0, width: innerWidth, height: EMPTY_HEIGHT };
+  const empty: Frame = { left: 0, top: 0, width: innerWidth, height: emptyHeight };
   const height = (count: number, tiles: number) =>
-    count === 0 ? EMPTY_HEIGHT : Math.max(...Array.from({ length: tiles }, (_, i) => frame(i).top + frame(i).height));
+    count === 0 ? emptyHeight : Math.max(...Array.from({ length: tiles }, (_, i) => frame(i).top + frame(i).height));
   return { frame, empty, height };
 };
 
@@ -125,7 +126,7 @@ const PhotoTile = ({ photo, index, frame, onRemove, onCover }: { photo: PickedPh
         <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} />
         {!loaded ? (
           <View style={styles.tileLoading}>
-            <Lottie name="loader" style={{ width: cover ? 72 : 48, height: cover ? 24 : 16 }} />
+            {cover ? <BrandLoader size={44} /> : <BrandBars color={colors.textSecondary} height={16} />}
           </View>
         ) : null}
         {cover ? (
@@ -150,7 +151,7 @@ const AddTile = ({ frame, big, importing, count, min, max, onPress }: { frame: F
   <Animated.View {...tileMotion} style={[styles.tile, frame]}>
     {importing ? (
       <View style={[StyleSheet.absoluteFill, styles.add, styles.addBusy]} accessible accessibilityLabel={t.gettingPhotos} accessibilityLiveRegion="polite">
-        <Lottie name="loader" style={{ width: big ? 96 : 48, height: big ? 32 : 16 }} />
+        {big ? <BrandLoader size={48} /> : <BrandBars color={colors.textSecondary} height={16} />}
         {big ? (
           <AppText variant="caption" color="textSecondary" align="center">
             {t.gettingPhotosDots}
@@ -164,8 +165,10 @@ const AddTile = ({ frame, big, importing, count, min, max, onPress }: { frame: F
             <GradientFill style={styles.addIconBig}>
               <Icon name="plus" size={22} strokeWidth={2.4} />
             </GradientFill>
-            <AppText variant="title">{t.addPhotos}</AppText>
-            <AppText variant="caption" color="muted" align="center" style={{ paddingHorizontal: spacing.lg }}>
+            <AppText variant="title" maxScale={FONT_CAP_TIGHT}>
+              {t.addPhotos}
+            </AppText>
+            <AppText variant="caption" color="muted" align="center" numberOfLines={3} maxScale={FONT_CAP_TIGHT} style={{ paddingHorizontal: spacing.lg }}>
               {t.addPhotosHint(range(min, max))}
             </AppText>
           </>
@@ -174,7 +177,7 @@ const AddTile = ({ frame, big, importing, count, min, max, onPress }: { frame: F
             <View style={styles.addIcon}>
               <Icon name="plus" size={15} color={colors.text} strokeWidth={2.4} />
             </View>
-            <AppText variant="micro" color="faint" style={{ letterSpacing: 0 }}>{`${count}/${max}`}</AppText>
+            <AppText variant="micro" color="faint" maxScale={1} style={{ letterSpacing: 0 }}>{`${count}/${max}`}</AppText>
           </>
         )}
       </PressableScale>
@@ -208,7 +211,7 @@ const CardHeader = ({ icon, title, right, iconColor = colors.pinkSoft }: { icon:
       {title}
     </AppText>
     {right ? (
-      <AppText variant="caption" color="muted">
+      <AppText variant="caption" color="muted" maxScale={FONT_CAP_TIGHT} style={{ flexShrink: 0 }}>
         {right}
       </AppText>
     ) : null}
@@ -253,8 +256,8 @@ export default function Details() {
   const nameHint = hindi ? t.nameHint : undefined;
   const funFactHint = hindi ? t.funFactHint : undefined;
   const flow = useCreateFlow();
-  const { width } = useWindowDimensions();
-  const grid = mosaic(width - screenPadding * 2 - CARD_PAD * 2);
+  const { contentWidth, textScale } = useLayout();
+  const grid = mosaic(contentWidth - screenPadding * 2 - CARD_PAD * 2, Math.round(EMPTY_HEIGHT * textScale));
   const { data: tpl } = useTemplate(flow.templateId ?? undefined);
   const { data: me } = useMe();
   const loginName = useAuthStore((s) => s.user?.name) ?? '';
@@ -355,14 +358,13 @@ export default function Details() {
   return (
     <Screen
       glow="top"
-      bottomInset={STICKY_FOOTER_SPACE + 16}
       contentStyle={{ gap: 12 }}
       footer={
         <StickyFooter>
           {missing ? (
             <Animated.View key={missing} entering={enterUp(0)} exiting={exitUp} style={styles.missing}>
               <Icon name="info" size={13} color={colors.muted} />
-              <AppText variant="caption" color="muted">
+              <AppText variant="caption" color="muted" style={{ flexShrink: 1 }}>
                 {missing}
               </AppText>
             </Animated.View>
@@ -563,5 +565,5 @@ const styles = StyleSheet.create({
   ideas: { gap: 8, marginTop: -4 },
   ideaOff: { opacity: 0.35 },
   rememberRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  missing: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  missing: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: spacing.sm },
 });

@@ -54,10 +54,12 @@ export default function RootLayout() {
   const ready = fontsLoaded && settingsReady;
   const [showSplash, setShowSplash] = useState(true);
 
+  // The native splash is plain #0A0A0F (no logo): it hides once the animated splash has laid out on top of the
+  // same colour, then the G draws itself. If the animated splash is already gone, hide straight away.
+  const hideNative = useCallback(() => void SplashScreen.hideAsync(), []);
   useEffect(() => {
-    // Native splash (same logo on #0A0A0F) hands over to the animated one.
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
+    if (ready && !showSplash) hideNative();
+  }, [ready, showSplash, hideNative]);
 
   useEffect(() => initAuth(), []);
   // Pushes: banner while the app is open, a tap opens its screen; any push refreshes the inbox (bell dot).
@@ -89,7 +91,7 @@ export default function RootLayout() {
                 <Stack.Screen name="create" />
                 <Stack.Screen name="notifications" />
               </Stack>
-              {showSplash ? <AnimatedSplash onDone={onSplashDone} /> : null}
+              {showSplash ? <AnimatedSplash onDone={onSplashDone} onReady={hideNative} /> : null}
             </View>
             <AlertHost />
           </PersistQueryClientProvider>

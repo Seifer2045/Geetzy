@@ -73,7 +73,7 @@ const kindOf = (b: AlertButton, actions: number): Kind =>
 
 const AlertAction = ({ button, kind, onPress, flex }: { button: AlertButton; kind: Kind; onPress: () => void; flex: boolean }) => {
   const label = (
-    <AppText variant="title" color={kind === 'cancel' ? 'textSecondary' : 'text'} style={styles.actionText} numberOfLines={1}>
+    <AppText variant="title" color={kind === 'cancel' ? 'textSecondary' : 'text'} style={styles.actionText} numberOfLines={2} align="center" maxScale={1.15}>
       {button.text}
     </AppText>
   );
@@ -104,7 +104,7 @@ export const AlertHost = () => {
   const [shown, setShown] = useState(false); // card on screen (goes first, so its exit animation can play)
   const closing = useRef(false);
   const reduceMotion = useReducedMotion();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
 
   useEffect(() => {
     if (!current) return;
@@ -128,8 +128,9 @@ export const AlertHost = () => {
   const tone = TONES[current.tone];
   const cancel = current.buttons.find((b) => b.style === 'cancel');
   const actions = current.buttons.filter((b) => b.style !== 'cancel').length;
-  // Two buttons sit side by side (cancel on the left); one or three+ are stacked (cancel last).
-  const row = current.buttons.length === 2;
+  // Two buttons sit side by side (cancel on the left); one or three+ are stacked (cancel last). A narrow phone or a
+  // big font size stacks two as well, so their labels are never cut off.
+  const row = current.buttons.length === 2 && width >= 360 && fontScale <= 1.2;
   const ordered = row
     ? [...current.buttons].sort((a, b) => Number(b.style === 'cancel') - Number(a.style === 'cancel'))
     : [...current.buttons].sort((a, b) => Number(a.style === 'cancel') - Number(b.style === 'cancel'));
@@ -157,7 +158,7 @@ export const AlertHost = () => {
             key={current.id}
             entering={reduceMotion ? undefined : enterUp(0)}
             exiting={reduceMotion ? undefined : exitDown}
-            style={[styles.card, { width: Math.min(width - spacing.xxl * 2, 360) }]}
+            style={[styles.card, { width: Math.min(width - spacing.xxl * 2, 360), maxHeight: height - spacing.xxl * 4 }]}
             accessibilityRole="alert"
             accessibilityViewIsModal
           >
@@ -235,9 +236,9 @@ const styles = StyleSheet.create({
   messageWrap: { paddingTop: spacing.sm },
   actions: { alignSelf: 'stretch', gap: spacing.sm + 2, marginTop: spacing.xxl },
   actionsRow: { flexDirection: 'row' },
-  action: { height: 50, borderRadius: radius.lg },
+  action: { minHeight: 50, borderRadius: radius.lg },
   actionFlex: { flex: 1 },
-  actionFill: { flex: 1, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
+  actionFill: { flexGrow: 1, minHeight: 50, paddingVertical: spacing.sm, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
   actionText: { fontSize: 15 },
 });
 

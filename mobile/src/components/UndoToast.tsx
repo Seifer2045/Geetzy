@@ -66,7 +66,7 @@ export const UndoToastHost = () => {
           accessibilityRole="button"
           accessibilityLabel={`${t.common.undo}: ${toast.message}`}
         >
-          <AppText variant="label" style={styles.undo}>
+          <AppText variant="label" maxScale={1.15} style={styles.undo}>
             {t.common.undo}
           </AppText>
         </PressableScale>

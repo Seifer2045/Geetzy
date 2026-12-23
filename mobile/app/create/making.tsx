@@ -15,7 +15,7 @@ import { useGift } from '@/api/hooks';
 import { AppText, Button, GlassCard, Icon, Lottie, Screen, Vinyl } from '@/components';
 import { useMakingProgress } from '@/hooks/useMakingProgress';
 import { useT, type Messages } from '@/i18n';
-import { colors, enterUp, fonts, radius, screenPadding, spacing, stagger } from '@/theme';
+import { colors, enterUp, FONT_CAP_TIGHT, fonts, radius, screenPadding, spacing, stagger, useLayout, useMediaSize } from '@/theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const SIZE = 216;
@@ -104,6 +104,9 @@ export default function Making() {
   const { data: gift } = useGift(giftId);
   const status = gift?.status ?? 'queued';
   const { progress, remainingSec, finished } = useMakingProgress(gift);
+  const { isShort, textScale } = useLayout();
+  // Everything but the ring: gaps + % + title + step card + footer (the text parts grow with the font size).
+  const ringSize = useMediaSize({ aspect: 1, reserve: (isShort ? 234 : 258) + 247 * textScale, minHeight: 120, maxHeight: SIZE }).height;
 
   // Ring + the bright head at its end, both driven by the smooth number.
   const p = useSharedValue(0);
@@ -147,13 +150,17 @@ export default function Making() {
   }
 
   const pct = Math.round(progress * 100);
+  // The ring takes the height that is left, so the "Notify me" button shows without scrolling on short phones too.
+  const roomy = !isShort;
+  const ring = Math.round(ringSize);
+  const k = ring / SIZE;
   const title = gift?.forSelf ? t.making.titleSelf : gift?.recipientName ? t.making.titleFor(gift.recipientName) : t.making.titleThem;
 
   return (
-    <Screen glow="center" scroll={false} contentStyle={styles.root}>
+    <Screen glow="center" scroll={false} contentStyle={[styles.root, roomy ? null : styles.rootShort]}>
       {/* The ring: one smooth number, a gradient arc with a bright head, the record spinning inside */}
-      <Animated.View entering={enterUp(stagger(0))} style={styles.ringWrap}>
-        <Svg width={SIZE} height={SIZE} style={StyleSheet.absoluteFill}>
+      <Animated.View entering={enterUp(stagger(0))} style={[styles.ringWrap, { width: ring, height: ring }]}>
+        <Svg width={ring} height={ring} viewBox={`0 0 ${SIZE} ${SIZE}`} style={StyleSheet.absoluteFill}>
           <Defs>
             <LinearGradient id="ring" x1="0" y1="0" x2={SIZE} y2={SIZE} gradientUnits="userSpaceOnUse">
               <Stop offset="0" stopColor={colors.pink} />
@@ -177,16 +184,20 @@ export default function Making() {
           <AnimatedCircle r={STROKE * 0.95} fill="#FFFFFF" fillOpacity={0.22} animatedProps={headProps} />
           <AnimatedCircle r={STROKE * 0.42} fill="#FFFFFF" animatedProps={headProps} />
         </Svg>
-        <Vinyl size={128} spinMs={3000} />
-        <Lottie name="notes" style={styles.notes} />
+        <Vinyl size={Math.round(128 * k)} spinMs={3000} />
+        <Lottie name="notes" style={[styles.notes, { width: 150 * k, height: 150 * k, top: -36 * k, right: -40 * k }]} />
       </Animated.View>
 
       <Animated.View entering={enterUp(stagger(1))} style={styles.copy}>
-        <AppText style={styles.pct} accessibilityLiveRegion="polite" accessibilityLabel={t.making.percent(pct)}>
+        <AppText style={[styles.pct, roomy ? null : styles.pctShort]} maxScale={1.1} accessibilityLiveRegion="polite" accessibilityLabel={t.making.percent(pct)}>
           {pct}
-          <AppText style={styles.pctSign}>%</AppText>
+          <AppText style={[styles.pctSign, roomy ? null : styles.pctSignShort]} maxScale={1.1}>
+            %
+          </AppText>
         </AppText>
-        <AppText style={styles.title} align="center">{title}</AppText>
+        <AppText style={styles.title} align="center" maxScale={FONT_CAP_TIGHT}>
+          {title}
+        </AppText>
         <AppText variant="bodySm" color="muted" align="center">
           {timeLeft(remainingSec, t.making)}
         </AppText>
@@ -213,11 +224,11 @@ export default function Making() {
                       {t.making.steps[s.key]}
                     </AppText>
                     {state === 'done' ? (
-                      <AppText variant="caption" color="faint">
+                      <AppText variant="caption" color="faint" maxScale={FONT_CAP_TIGHT}>
                         {t.making.stepDone}
                       </AppText>
                     ) : state === 'now' ? (
-                      <AppText variant="caption" color="pinkSoft">
+                      <AppText variant="caption" color="pinkSoft" maxScale={FONT_CAP_TIGHT}>
                         {t.making.stepNow}
                       </AppText>
                     ) : null}
@@ -230,7 +241,7 @@ export default function Making() {
         </GlassCard>
       </Animated.View>
 
-      <View style={{ flex: 1 }} />
+      <View style={{ flex: 1, minHeight: 8 }} />
       <View style={styles.footer}>
         <AppText variant="caption" color="faint" align="center">
           {t.making.footer}
@@ -244,12 +255,15 @@ export default function Making() {
 const MARKER = 26;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', paddingHorizontal: screenPadding, gap: 18, paddingTop: 28 },
-  ringWrap: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
-  notes: { position: 'absolute', width: 150, height: 150, top: -36, right: -40 },
+  root: { alignItems: 'center', paddingHorizontal: screenPadding, gap: 18, paddingTop: 28 },
+  rootShort: { gap: 12, paddingTop: 12 },
+  ringWrap: { alignItems: 'center', justifyContent: 'center' },
+  notes: { position: 'absolute' },
   copy: { alignItems: 'center', gap: 2 },
   // Display face (Baloo 2): the number and the title carry the screen.
   pct: { fontFamily: fonts.displayHeavy, fontSize: 56, lineHeight: 60, color: colors.text, includeFontPadding: false },
+  pctShort: { fontSize: 46, lineHeight: 50 },
+  pctSignShort: { lineHeight: 50 },
   pctSign: { fontFamily: fonts.display, fontSize: 28, lineHeight: 60, color: colors.pinkSoft },
   title: { fontFamily: fonts.display, fontSize: 22, lineHeight: 28, color: colors.text, includeFontPadding: false },
   row: { flexDirection: 'row', gap: 12 },

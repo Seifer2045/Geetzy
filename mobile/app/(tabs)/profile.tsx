@@ -7,6 +7,7 @@ import { useDeleteAccount, useDisplayName, useLibrary, useMe, useSetPushEnabled 
 import {
   AppText,
   Avatar,
+  BrandMark,
   GlassCard,
   Icon,
   LanguageSheet,
@@ -20,11 +21,12 @@ import {
   Toggle,
   showAlert,
 } from '@/components';
+import { features } from '@/config/features';
 import { brand } from '@/config/brand';
 import { useAppLanguage, useT } from '@/i18n';
 import { openSystemSettings, pushPermission, registerDevice, requestPushPermission } from '@/notifications/push';
 import { useAuthStore } from '@/store/auth';
-import { colors, enterUp, gradients, radius, screenPadding, stagger } from '@/theme';
+import { colors, enterUp, FONT_CAP_TIGHT, gradients, radius, screenPadding, stagger } from '@/theme';
 import { initials } from '@/utils/format';
 import { libraryShortTitle } from '@/utils/libraryText';
 import { openSupport } from '@/utils/support';
@@ -56,7 +58,7 @@ const Row = ({
       {right ?? (
         <>
           {value ? (
-            <AppText variant="label" color="muted">
+            <AppText variant="label" color="muted" numberOfLines={1} style={{ flexShrink: 1, maxWidth: '45%' }}>
               {value}
             </AppText>
           ) : null}
@@ -143,14 +145,16 @@ export default function Profile() {
 
       <Animated.View entering={enterUp(stagger(1))} style={styles.identity}>
         <Avatar text={initials(displayName || tp.guest)} size={96} ring />
-        <AppText variant="h3" style={{ marginTop: 10 }}>
+        <AppText variant="h3" align="center" numberOfLines={2} style={{ marginTop: 10 }}>
           {displayName || tp.guest}
         </AppText>
-        <AppText variant="bodySm" color="muted">
+        <AppText variant="bodySm" color="muted" numberOfLines={1}>
           {user?.email ?? user?.phone ?? ''}
         </AppText>
         <PressableScale style={styles.edit} accessibilityRole="button">
-          <AppText variant="label">{tp.editProfile}</AppText>
+          <AppText variant="label" maxScale={FONT_CAP_TIGHT}>
+            {tp.editProfile}
+          </AppText>
         </PressableScale>
       </Animated.View>
 
@@ -159,8 +163,10 @@ export default function Profile() {
           {stats.map((s, i) => (
             <View key={s.label} style={styles.statWrap}>
               <View style={styles.stat}>
-                <AppText variant="h2">{s.value}</AppText>
-                <AppText variant="caption" color="muted">
+                <AppText variant="h2" maxScale={FONT_CAP_TIGHT}>
+                  {s.value}
+                </AppText>
+                <AppText variant="caption" color="muted" align="center" maxScale={FONT_CAP_TIGHT}>
                   {s.label}
                 </AppText>
               </View>
@@ -193,7 +199,7 @@ export default function Profile() {
                     {making ? <Icon name="clock" size={14} /> : <PlayGlyph size={13} />}
                   </View>
                 </View>
-                <AppText variant="micro" numberOfLines={1} style={{ letterSpacing: 0 }}>
+                <AppText variant="micro" numberOfLines={1} maxScale={1.1} style={{ letterSpacing: 0 }}>
                   {making ? (v.status === 'failed' ? tp.failed : tp.making) : libraryShortTitle(v)}
                 </AppText>
               </PressableScale>
@@ -204,7 +210,7 @@ export default function Profile() {
 
       <Animated.View entering={enterUp(stagger(4))} style={styles.lists}>
         <GlassCard tone="soft" padding={6}>
-          <Row icon="card" label={tp.paymentHistory} />
+          {features.freeForAll ? null : <Row icon="card" label={tp.paymentHistory} />}
           <Row icon="star" label={tp.inboxRewards} onPress={() => router.push('/notifications')} />
           <Row icon="bell" label={tp.notifications} right={<Toggle value={notifications} onChange={(v) => void toggleNotifications(v)} label={tp.notifications} />} />
           <Row icon="globe" label={t.common.language} value={t.common.languageNames[lang]} onPress={() => setLanguageOpen(true)} />
@@ -213,14 +219,20 @@ export default function Profile() {
           <Row icon="help" label={tp.helpSupport} onPress={() => void openSupport(user)} />
           <Row icon="file" label={tp.terms} onPress={() => router.push('/terms')} />
           <Row icon="shield" label={tp.privacy} onPress={() => router.push('/privacy')} />
+          <Row icon="refresh" label={tp.refunds} onPress={() => router.push('/refunds')} />
         </GlassCard>
         <GlassCard tone="soft" padding={6}>
           <Row icon="logout" label={tp.logOut} tone="pink" right={<View />} onPress={logout} />
           <Row icon="trash" label={tp.deleteAccount} tone="danger" right={<View />} onPress={deleteAccount} />
         </GlassCard>
-        <AppText variant="caption" align="center" style={{ color: '#5E5873' }}>
-          {`${brand.name} v${brand.version}`}
-        </AppText>
+        <View style={styles.footer}>
+          <View style={{ opacity: 0.5 }}>
+            <BrandMark size={18} variant="white" />
+          </View>
+          <AppText variant="caption" style={{ color: '#5E5873' }}>
+            {`${brand.name} v${brand.version}`}
+          </AppText>
+        </View>
       </Animated.View>
       <LanguageSheet visible={languageOpen} onClose={() => setLanguageOpen(false)} />
     </Screen>
@@ -229,6 +241,7 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: screenPadding },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   identity: { alignItems: 'center', gap: 4, paddingHorizontal: screenPadding },
   edit: {
     marginTop: 10,
@@ -240,9 +253,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   stats: { flexDirection: 'row' },
-  statWrap: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
-  divider: { width: 1, height: 36, backgroundColor: 'rgba(255,255,255,0.1)' },
+  statWrap: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
+  stat: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 4 },
+  divider: { width: 1, alignSelf: 'stretch', marginVertical: 4, backgroundColor: 'rgba(255,255,255,0.1)' },
   // Videos are 9:16: this size shows the whole frame instead of cropping the top and bottom.
   recent: { width: 104, height: Math.round((104 * 16) / 9), borderRadius: radius.lg, overflow: 'hidden', justifyContent: 'flex-end', padding: 10, backgroundColor: colors.glass },
   recentCenter: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },

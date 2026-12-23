@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { useAppLanguage, useT, type AppLanguage } from '@/i18n';
 import { useSettings } from '@/store/settings';
-import { colors, fonts, gradients, radius, spacing } from '@/theme';
+import { colors, FONT_CAP_TIGHT, fonts, gradients, radius, spacing } from '@/theme';
 import { fontFor } from '@/i18n/font';
 import { AppText } from './AppText';
 import { BottomSheet } from './BottomSheet';
@@ -35,7 +35,7 @@ export const LanguageSheet = ({ visible, onClose }: { visible: boolean; onClose:
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
           >
-            <AppText variant="body" color={on ? 'text' : 'textSecondary'} style={on ? styles.rowOnText : undefined}>
+            <AppText variant="body" color={on ? 'text' : 'textSecondary'} style={[{ flex: 1 }, on ? styles.rowOnText : undefined]}>
               {t.common.languageNames[l]}
             </AppText>
             {on ? <Icon name="check" size={18} color={colors.pink} strokeWidth={2.4} /> : null}
@@ -65,7 +65,7 @@ export const LanguagePill = () => {
             accessibilityState={{ selected: on }}
             accessibilityLabel={t.common.languageNames[l]}
           >
-            <AppText variant="label" style={{ color: on ? colors.text : colors.muted }}>
+            <AppText variant="label" maxScale={1.1} style={{ color: on ? colors.text : colors.muted }}>
               {l === 'en' ? 'EN' : 'हि'}
             </AppText>
           </PressableScale>
@@ -92,8 +92,10 @@ export const LanguageChoice = () => {
         const on = l === lang;
         const tile = (
           <View style={[styles.tile, on && styles.tileOn]}>
-            <AppText style={[styles.glyph, { fontFamily: fonts.displayHeavy, color: on ? colors.text : colors.textSecondary }]}>{GLYPH[l]}</AppText>
-            <AppText variant="label" style={{ color: on ? colors.text : colors.muted, fontFamily: fontFor(fonts.semibold, l) }}>
+            <AppText maxScale={FONT_CAP_TIGHT} style={[styles.glyph, { fontFamily: fonts.displayHeavy, color: on ? colors.text : colors.textSecondary }]}>
+              {GLYPH[l]}
+            </AppText>
+            <AppText variant="label" maxScale={FONT_CAP_TIGHT} numberOfLines={1} style={{ color: on ? colors.text : colors.muted, fontFamily: fontFor(fonts.semibold, l) }}>
               {t.common.languageNames[l]}
             </AppText>
             {on ? (
@@ -133,7 +135,9 @@ const styles = StyleSheet.create({
   ring: { borderRadius: radius.lg, padding: 1.5 },
   ringOff: { borderRadius: radius.lg, padding: 1.5, backgroundColor: colors.border },
   tile: {
-    height: 96,
+    minHeight: 96,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
     borderRadius: radius.lg - 1.5,
     backgroundColor: colors.surface,
     alignItems: 'center',
@@ -145,7 +149,9 @@ const styles = StyleSheet.create({
   tick: { position: 'absolute', top: 8, right: 8, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   hint: { paddingHorizontal: spacing.md, marginBottom: spacing.sm },
   row: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: spacing.sm,
+    gap: spacing.sm,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
@@ -162,6 +168,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  pillItem: { minWidth: 40, height: 30, paddingHorizontal: 10, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  pillItem: { minWidth: 40, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   pillItemOn: { backgroundColor: colors.glassStrong },
 });

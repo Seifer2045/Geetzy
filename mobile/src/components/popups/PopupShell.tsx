@@ -1,4 +1,4 @@
-import { Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +21,9 @@ type Props = {
 
 export const POPUP_WIDTH = 300;
 
+/** The pop-up card's width on a screen this wide. */
+export const popupCardWidth = (screenWidth: number) => Math.min(screenWidth - spacing.xxl * 2, POPUP_WIDTH + 40);
+
 /**
  * The frame every admin pop-up uses (Desigma "Notifications v1" N4–N8): a centred card on a dark scrim, a soft colour glow
  * behind it, and the round close button BELOW the card (not on it, so it is never mistaken for part of the offer).
@@ -29,9 +32,11 @@ export const POPUP_WIDTH = 300;
 export const PopupShell = ({ shown, onClose, glow = colors.violet, children, accessibilityLabel }: Props) => {
   const t = useT();
   const reduceMotion = useReducedMotion();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const cardWidth = Math.min(width - spacing.xxl * 2, POPUP_WIDTH + 40);
+  const cardWidth = popupCardWidth(width);
+  // Room for the close button under the card; taller content scrolls inside the card (big font size, short phone).
+  const cardMaxHeight = height - insets.top - insets.bottom - (onClose ? CLOSE + spacing.xxl : 0) - spacing.xxl * 2;
 
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => onClose?.()}>
@@ -61,8 +66,10 @@ export const PopupShell = ({ shown, onClose, glow = colors.violet, children, acc
                 </Defs>
                 <Ellipse cx="50%" cy="50%" rx="50%" ry="50%" fill="url(#popupGlow)" />
               </Svg>
-              <View style={[styles.card, { width: cardWidth }]} accessibilityLabel={accessibilityLabel}>
-                {children}
+              <View style={[styles.card, { width: cardWidth, maxHeight: cardMaxHeight }]} accessibilityLabel={accessibilityLabel}>
+                <ScrollView bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} style={styles.scroll}>
+                  {children}
+                </ScrollView>
               </View>
               {onClose ? (
                 <PressableScale
@@ -99,6 +106,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...shadows.float,
   },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   close: {
     marginTop: spacing.xxl,
     width: CLOSE,

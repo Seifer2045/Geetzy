@@ -204,7 +204,10 @@ export function TemplateStudio({
 function DeleteTemplate({ id }: { id: string }) {
   const [state, action, pending] = useActionState<TplState, FormData>(deleteTemplate, {});
   return (
-    <form action={action} className="flex items-center gap-3">
+    <form
+      action={action} className="flex items-center gap-3"
+      onSubmit={(e) => { if (!window.confirm(`Delete template ${id}? Its design, song and preview go too. This cannot be undone.`)) e.preventDefault(); }}
+    >
       <input type="hidden" name="id" value={id} />
       <button className="btn-danger" disabled={pending}>Delete template</button>
       {state.error && <span className="text-sm text-danger">{state.error}</span>}

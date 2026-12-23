@@ -1,13 +1,18 @@
-// Terms & Conditions and Privacy Policy shown in the app (app/terms.tsx, app/privacy.tsx).
-// This file is the source of truth. docs/legal/*.md hold the same text for a website:
-// regenerate them with `node scripts/legal-md.cjs` (from mobile/) after any change.
+// Terms & Conditions, Privacy Policy and Refund & Cancellation Policy. This file is the source of truth for:
+// - the public web pages https://geetzy-admin.vercel.app/terms + /privacy + /refunds + /delete-account (admin/src/content/legal.json),
+//   which the app shows in a WebView (app/terms.tsx, app/privacy.tsx, app/refunds.tsx → LegalWebView),
+// - the app's offline copy (LegalDocView, when the page can't load),
+// - docs/legal/*.md.
+// After any change: `node scripts/legal-md.cjs` (from mobile/), then deploy the admin (`npx vercel --prod` in admin/).
 // Keep both in step with what the app and backend really do.
 import { brand } from '@/config/brand';
 
 export type LegalBullet = string | { term: string; text: string };
 export type LegalBlock = string | { bullets: LegalBullet[] };
 export type LegalSection = { id: string; heading: string; blocks: LegalBlock[] };
-export type LegalDoc = { title: string; updated: string; intro: string; sections: LegalSection[] };
+/** "At a glance" cards under the intro (icon = a name from both icon sets: app components/Icon.tsx + admin LegalPage). */
+export type LegalHighlight = { icon: 'sparkle' | 'card' | 'refresh' | 'clock'; title: string; text: string };
+export type LegalDoc = { title: string; updated: string; intro: string; highlights?: LegalHighlight[]; sections: LegalSection[] };
 
 const app = brand.name;
 const email = brand.supportEmail;
@@ -160,6 +165,7 @@ export const terms: LegalDoc = {
             { term: 'If something goes wrong', text: 'If you paid and the HD video was not delivered, or it is clearly broken because of a fault on our side, we will make it again. If we cannot, we will refund the payment through Google Play.' },
             { term: 'How to ask', text: `Send any payment request only by email to ${email}, from the email address or phone number linked to your account, within 7 days of the purchase, with the Google Play order ID. Requests made through reviews, social media or other channels cannot be handled.` },
             { term: 'App store refunds', text: 'Refund requests made directly to Google Play are decided under Google Play’s policies.' },
+            { term: 'Full policy', text: 'Our Refund & Cancellation Policy explains all of this step by step, including how to ask for a refund.' },
           ],
         },
       ],
@@ -447,6 +453,229 @@ export const privacy: LegalDoc = {
         contactBlock,
         `Thank you for trusting ${app} with the moments that matter to you.`,
       ],
+    },
+  ],
+};
+
+/** Date of the Refund & Cancellation Policy (its own date: it was added after the other two). */
+export const refundsDate = '9 December 2026';
+
+export const refunds: LegalDoc = {
+  title: 'Refund & Cancellation Policy',
+  updated: refundsDate,
+  intro: `This policy explains when you can cancel a purchase in ${app}, when we give refunds, and how to ask for one. It is part of our Terms & Conditions and applies to every purchase made in the ${app} app, which is run by ${owner}. It does not take away any rights you have under Indian consumer law, including the Consumer Protection Act, 2019.`,
+  highlights: [
+    { icon: 'sparkle', title: 'Preview first', text: 'Watch the full preview free. You pay only if you want the HD video.' },
+    { icon: 'card', title: 'One-time, no subscription', text: 'Nothing renews, so there is nothing to cancel later.' },
+    { icon: 'refresh', title: 'Fixed or refunded', text: 'If your HD video fails because of us, we remake it or refund you.' },
+    { icon: 'clock', title: 'Ask within 7 days', text: 'Email us with your Google Play order ID.' },
+  ],
+  sections: [
+    {
+      id: 'scope',
+      heading: 'What this policy covers',
+      blocks: [
+        `In ${app} you pay once to unlock the HD, watermark-free video of one gift. Payments are made through Google Play Billing, in Indian Rupees. ${app} has no subscriptions and no auto-renewing plans.`,
+        'Some templates are free, and at times the whole app may be free to use. When you pay nothing, there is nothing to cancel or refund.',
+      ],
+    },
+    {
+      id: 'before-you-pay',
+      heading: 'Preview first, pay only if you like it',
+      blocks: [
+        {
+          bullets: [
+            'Every gift is first made as a full preview with a small watermark. The preview is free.',
+            'Watch it as many times as you like and check the names, photos, song and dates before you pay.',
+            'If you do not like it, simply leave it unpaid. Nothing is charged, and you can change the song or photos and make it again.',
+            'If we cannot make the preview, you are never charged for it.',
+          ],
+        },
+      ],
+    },
+    {
+      id: 'cancellation',
+      heading: 'Cancellation',
+      blocks: [
+        {
+          bullets: [
+            { term: 'Before you pay', text: 'There is nothing to cancel. An unpaid gift costs nothing, and you can delete it from your Library at any time.' },
+            { term: 'After you pay', text: 'We start making your HD video straight away, so a purchase cannot be cancelled once the payment is confirmed.' },
+            { term: 'No renewals', text: 'Because every purchase is one-time, you never need to cancel a plan to stop being charged.' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'refunds',
+      heading: 'When we give a refund',
+      blocks: [
+        'We will refund the full amount you paid when:',
+        {
+          bullets: [
+            { term: 'Your HD video was not delivered', text: 'you paid, but the HD video never reached your Library, or it is clearly broken because of a fault on our side, and we cannot fix it by making it again.' },
+            { term: 'You were charged twice', text: 'you paid more than once for the same gift. We refund every extra charge.' },
+            { term: 'We closed your account without a good reason', text: 'we refund any paid gift that you have not yet received.' },
+            { term: 'The law requires it', text: 'any refund that Indian law gives you.' },
+          ],
+        },
+        'When the problem is on our side, we first try to make your HD video again at no cost, because that is usually the fastest fix. If that does not work, we refund you.',
+      ],
+    },
+    {
+      id: 'no-refunds',
+      heading: 'When we cannot give a refund',
+      blocks: [
+        'Because you can watch the full preview before you pay, a payment is final once the HD video is delivered. We cannot refund:',
+        {
+          bullets: [
+            'a change of mind, or a purchase you no longer need;',
+            'an accidental purchase, once the HD video has been delivered;',
+            'not liking the AI song, voice, lyrics, style or video, when it matches the preview you saw;',
+            'mistakes in the names, dates, photos or other details you entered, since they were shown in the preview;',
+            'requests made more than 7 days after the purchase;',
+            'gifts in an account we closed because the Terms & Conditions were broken.',
+          ],
+        },
+      ],
+    },
+    {
+      id: 'free',
+      heading: 'Free videos, credits and vouchers',
+      blocks: [
+        {
+          bullets: [
+            'Free templates, free videos given to your account, and scratch-card rewards and vouchers have no cash value. They cannot be refunded, exchanged for money or moved to another account.',
+            'If a gift you paid for with a discount is refunded, we refund the amount you actually paid.',
+          ],
+        },
+      ],
+    },
+    {
+      id: 'how-to-ask',
+      heading: 'How to ask for a refund',
+      blocks: [
+        {
+          bullets: [
+            { term: 'Step 1: Find your order ID', text: 'it is in the receipt email from Google Play, and in the Play Store app under your profile picture → Payments & subscriptions → Budget & history. It starts with “GPA.”.' },
+            { term: 'Step 2: Email us within 7 days', text: `write to ${email} from the email address or phone number linked to your ${app} account. Add the order ID, the name on the gift, and what went wrong. A screenshot helps.` },
+            { term: 'Step 3: We look into it', text: 'we reply within 24 hours and try to sort it out within 15 days. If you qualify, we remake the video or start the refund.' },
+          ],
+        },
+        'Please send refund requests only by email. We cannot handle requests made through app reviews, social media or other channels.',
+      ],
+    },
+    {
+      id: 'google-play',
+      heading: 'Refunds through Google Play',
+      blocks: [
+        'You can also ask Google Play for a refund yourself. Google usually allows this soon after a purchase, and decides under its own refund policies, not ours. If Google refunds you, you do not need to ask us as well.',
+      ],
+    },
+    {
+      id: 'how-paid',
+      heading: 'How and when you get your money',
+      blocks: [
+        {
+          bullets: [
+            'Every refund goes back through Google Play to the payment method you used. We cannot refund in cash, by bank transfer or in any other way.',
+            'Once we start a refund, Google and your bank decide how long it takes to show in your account. This is usually a few working days, but it can take longer for some payment methods.',
+            'We refund the full amount you paid for that gift, including taxes.',
+          ],
+        },
+      ],
+    },
+    {
+      id: 'changes',
+      heading: 'Changes to this policy',
+      blocks: [
+        'We may update this policy, for example when we add new ways to pay. We will change the date at the top, and tell you in the app about important changes. A change never applies to a purchase made before it.',
+      ],
+    },
+    {
+      id: 'contact',
+      heading: 'Contact us',
+      blocks: ['For refunds, cancellations or any payment question, contact us:', contactBlock],
+    },
+  ],
+};
+
+/** Date of the Account & Data Deletion page (Play Console "Delete account URL": https://geetzy-admin.vercel.app/delete-account). */
+export const deleteAccountDate = '9 December 2026';
+
+export const deleteAccount: LegalDoc = {
+  title: 'Delete your account and data',
+  updated: deleteAccountDate,
+  intro: `This page explains how to delete your ${app} account and the data linked to it, what we delete, and what we have to keep. ${app} is an Android app run by ${owner}. You can delete your account yourself in the app, or ask us by email if you no longer have the app.`,
+  sections: [
+    {
+      id: 'in-app',
+      heading: 'Delete your account in the app',
+      blocks: [
+        'This is the fastest way. Your account is deleted straight away.',
+        {
+          bullets: [
+            `Open the ${app} app and sign in to the account you want to delete.`,
+            'Tap Profile (bottom right).',
+            'Tap Delete account.',
+            'Read the message and confirm. Your account and data are deleted at once and you are signed out.',
+          ],
+        },
+      ],
+    },
+    {
+      id: 'by-email',
+      heading: 'Ask us by email (without the app)',
+      blocks: [
+        `If you have uninstalled the app or cannot sign in, email us at ${email} with the subject “Delete my account”. Please:`,
+        {
+          bullets: [
+            'send the email from the Google account (email address) you used to sign in, or',
+            'tell us the email address or phone number linked to your account, so we can find it.',
+          ],
+        },
+        'We may ask one question to check that the account is yours. We delete the account within 7 days of confirming it and reply when it is done.',
+      ],
+    },
+    {
+      id: 'what-we-delete',
+      heading: 'What we delete',
+      blocks: [
+        {
+          bullets: [
+            { term: 'Your account', text: 'name, email address, phone number, date of birth, saved dates and app settings.' },
+            { term: 'Your content', text: 'every photo you uploaded, the songs made for you or uploaded by you, and all your videos (previews and HD).' },
+            { term: 'Your gifts', text: 'names, messages, fun facts and drafts of every gift.' },
+            { term: 'Other data', text: 'notifications, rewards, vouchers, free credits and the push notification tokens of your devices.' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'what-we-keep',
+      heading: 'What we keep, and for how long',
+      blocks: [
+        {
+          bullets: [
+            { term: 'Purchase records', text: 'the order ID, amount and date of each payment are kept for as long as Indian tax and accounting laws require (up to 8 years). They are not used for anything else.' },
+            { term: 'Backups and logs', text: 'copies in short-term backups and in our service providers’ logs are cleared automatically, usually within 30 days.' },
+            { term: 'Support emails', text: 'kept only for as long as we need them to handle your request.' },
+          ],
+        },
+        'Videos you already downloaded or shared with other people (for example on WhatsApp) are outside our control, so we cannot delete those copies.',
+      ],
+    },
+    {
+      id: 'some-data',
+      heading: 'Delete only some data',
+      blocks: [
+        `To delete particular photos, videos or details without deleting your whole account, email us at ${email} and tell us what to delete. You can turn off push notifications any time in Profile → Notifications.`,
+      ],
+    },
+    {
+      id: 'contact',
+      heading: 'Contact us',
+      blocks: ['For any question about deleting your data, contact us:', contactBlock],
     },
   ],
 };

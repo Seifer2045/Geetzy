@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { RefreshControl, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated from 'react-native-reanimated';
@@ -20,10 +20,12 @@ import {
   TAB_BAR_SPACE,
   TEMPLATE_ASPECT,
   showAlert,
+  BrandLoader,
+  LoadingView,
 } from '@/components';
 import { peekScrollProps, usePeek } from '@/hooks/usePeek';
 import { getT, useT } from '@/i18n';
-import { colors, enterUp, fonts, radius, screenPadding, spacing, stagger } from '@/theme';
+import { colors, enterUp, FONT_CAP_TIGHT, fonts, gridColumns, MAX_WIDE_W, radius, screenPadding, spacing, stagger } from '@/theme';
 import { librarySubtitle, libraryTitle } from '@/utils/libraryText';
 
 type Filter = 'all' | 'video' | 'photo' | 'draft';
@@ -54,7 +56,10 @@ export default function Library() {
   const { width } = useWindowDimensions();
   const { data = [], isLoading, refetch, isRefetching } = useLibrary();
   const [filter, setFilter] = useState<Filter>('all');
-  const cardW = (width - screenPadding * 2 - GRID_GAP) / 2;
+  // 2 columns on phones, 3–4 on tablets / open foldables (the column is centred at MAX_WIDE_W).
+  const inner = Math.min(width, MAX_WIDE_W) - screenPadding * 2;
+  const columns = gridColumns(inner, GRID_GAP);
+  const cardW = Math.floor((inner - GRID_GAP * (columns - 1)) / columns);
 
   const counts = useMemo(
     () => ({
@@ -79,6 +84,7 @@ export default function Library() {
     <Screen
       glow="top"
       bottomInset={TAB_BAR_SPACE}
+      maxWidth={MAX_WIDE_W}
       contentStyle={{ gap: 18 }}
       scrollProps={{
         ...peekScrollProps,
@@ -113,7 +119,7 @@ export default function Library() {
               </AppText>
             </View>
             <View style={styles.unlock}>
-              <AppText variant="label" style={{ color: colors.goldInk, fontFamily: fonts.bold, fontSize: 12 }}>
+              <AppText variant="label" maxScale={FONT_CAP_TIGHT} style={{ color: colors.goldInk, fontFamily: fonts.bold, fontSize: 12 }}>
                 ₹49
               </AppText>
             </View>
@@ -124,7 +130,7 @@ export default function Library() {
       <View style={{ gap: 12 }}>
         <SectionHeader title={t.library.recent} />
         {isLoading ? (
-          <ActivityIndicator color={colors.pink} style={{ marginTop: 24 }} />
+          <LoadingView minHeight={220} />
         ) : items.length === 0 ? (
           <View style={styles.empty}>
             <Icon name="library" size={32} color={colors.faint} />
@@ -153,8 +159,6 @@ export default function Library() {
 
 const GRID_GAP = 12;
 const PHOTO_ASPECT = 5 / 4;
-/** Title + subtitle under each card (fixed height, so every card in a row lines up). */
-const LIB_INFO_H = 44;
 const SHADE_TOP = ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)'] as const;
 const SHADE_BOTTOM = ['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)'] as const;
 
@@ -195,13 +199,17 @@ const LibraryCard = memo(({ item, width, height, onPress }: CardProps) => {
           <View style={styles.center} pointerEvents="none">
             {making ? (
               <View style={styles.stateCard}>
-                <ActivityIndicator color={colors.pink} />
-                <AppText variant="caption">{t.library.makingVideo}</AppText>
+                <BrandLoader size={40} />
+                <AppText variant="caption" align="center" maxScale={FONT_CAP_TIGHT}>
+                  {t.library.makingVideo}
+                </AppText>
               </View>
             ) : failed ? (
               <View style={styles.stateCard}>
                 <Icon name="refresh" size={18} color={colors.pinkSoft} />
-                <AppText variant="caption">{t.library.tapToRetry}</AppText>
+                <AppText variant="caption" align="center" maxScale={FONT_CAP_TIGHT}>
+                  {t.library.tapToRetry}
+                </AppText>
               </View>
             ) : !live && item.kind === 'video' ? (
               <View style={styles.play}>
@@ -211,7 +219,9 @@ const LibraryCard = memo(({ item, width, height, onPress }: CardProps) => {
           </View>
 
           <View style={styles.thumbTop}>
-            <Badge label={making ? t.library.makingPct(pct) : statusLabel} tone={STATUS_TONE[item.status]} />
+            <View style={{ flexShrink: 1 }}>
+              <Badge label={making ? t.library.makingPct(pct) : statusLabel} tone={STATUS_TONE[item.status]} />
+            </View>
             <IconButton label={t.library.moreActions} size={28} tone="dark" onPress={() => showActions(item)}>
               <Icon name="more" size={14} />
             </IconButton>
@@ -225,22 +235,26 @@ const LibraryCard = memo(({ item, width, height, onPress }: CardProps) => {
             ) : item.kind === 'photo' ? (
               <View style={styles.glassPill}>
                 <Icon name="image" size={11} />
-                <AppText variant="micro">{t.library.photo}</AppText>
+                <AppText variant="micro" maxScale={1.1}>
+                  {t.library.photo}
+                </AppText>
               </View>
             ) : item.kind === 'video' ? (
               <View style={styles.glassPill}>
                 {live ? <View style={styles.liveDot} /> : <Icon name="clock" size={11} />}
-                <AppText variant="micro">0:15</AppText>
+                <AppText variant="micro" maxScale={1.1}>
+                  0:15
+                </AppText>
               </View>
             ) : null}
           </View>
         </View>
       </PressableScale>
       <View style={styles.info}>
-        <AppText variant="label" numberOfLines={1}>
+        <AppText variant="label" numberOfLines={1} maxScale={FONT_CAP_TIGHT}>
           {title}
         </AppText>
-        <AppText variant="caption" color="muted" numberOfLines={1} style={{ fontSize: 11 }}>
+        <AppText variant="caption" color="muted" numberOfLines={1} maxScale={FONT_CAP_TIGHT} style={{ fontSize: 11 }}>
           {librarySubtitle(item)}
         </AppText>
       </View>
@@ -276,10 +290,11 @@ const styles = StyleSheet.create({
   shadeTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 64 },
   shadeBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 64 },
   dim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(10,10,15,0.55)' },
-  thumbTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  thumbTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
   thumbBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   stateCard: {
+    maxWidth: '86%',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: spacing.md,
@@ -314,6 +329,7 @@ const styles = StyleSheet.create({
   },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.pink },
   track: { flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' },
-  info: { height: LIB_INFO_H, paddingTop: spacing.sm, paddingHorizontal: 2 },
+  // Grows with the font size (no fixed height); cards in a row stay top-aligned.
+  info: { paddingTop: spacing.sm, paddingBottom: 2, paddingHorizontal: 2 },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 40 },
 });

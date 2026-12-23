@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     webhook_secret: str
     public_base_url: str = ""
     allow_fake_payments: bool = False
+    # TEMPORARY (2026-12-09): the whole app is free. /payments/verify unlocks every HD video at ₹0 (provider 'free'),
+    # no purchase, no credit, no voucher used. Turn off (FREE_FOR_ALL=false) when Play Billing goes live.
+    free_for_all: bool = False
     # Phone sign-in = ONE test account until a real SMS provider exists (api/phone_login.py). Every other number is
     # refused. Empty TEST_PHONE_OTP = phone sign-in off. The email is the account's Supabase login (no mail is sent);
     # a "+" alias of the support inbox, so nobody else can own it.
@@ -37,14 +40,20 @@ class Settings(BaseSettings):
     song_drafts_per_day: int = 5
 
     # Anthropic Claude (admin only, never per gift): "Fix with AI" repairs a pasted video design, and the video analyzer reads
-    # a reference video's pictures and writes a template. Default = the cheapest Claude (Haiku 5.5).
+    # a reference video's pictures and writes a template. Fix with AI + the analyzer's auto-repair = the cheapest Claude
+    # (Haiku 5.5, ~₹1-2 a fix; cost choice 2026-12-07); the design itself = AI_DESIGN_MODEL (Opus) below.
     anthropic_api_key: str = ""
     ai_model: str = "claude-haiku-5-5"
     ai_effort: str = "medium"  # Fix with AI: low | medium | high | xhigh | max (how hard Claude thinks; more = slower + pricier)
+    ai_speed: str = "fast"     # only used when AI_MODEL is a fast-mode model (Opus 5.5); Haiku ignores it
     ai_fix_calls_per_day: int = 30  # all admins together; protects the bill
-    # Video analyzer: empty = ai_model. Effort is higher: reading motion graphics frame by frame needs more thought.
-    ai_design_model: str = ""
+    # Video analyzer. Opus 5.5 (2026-12-07): Haiku rebuilt a 40-element collage reel as 10 boxes and grey panels; reading
+    # motion graphics from ~10 contact sheets and writing 30-50 clips needs the strongest vision model (~$0.5-1 per analysis,
+    # admin only). Empty = ai_model. Speed "standard" (cost choice 2026-12-07: half the price of fast mode, ~₹40-70 per
+    # design); "fast" = Opus fast mode (faster output at 2x price) if busy reels run past Vercel's 300 s.
+    ai_design_model: str = "claude-opus-5-5"
     ai_design_effort: str = "medium"  # was "high": its thinking used up the whole reply and cut the JSON off (2026-12-03)
+    ai_design_speed: str = "standard"
     analyses_per_day: int = 0  # design calls per day, all admins together; 0 = no limit (each is a vision call, the most expensive AI call we make)
 
     # The voice that SPEAKS the person's name over the shared song (Shotstack "text-to-speech" asset; Kajal = Indian English,

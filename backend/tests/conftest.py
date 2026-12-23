@@ -10,6 +10,7 @@ os.environ.update(
     WEBHOOK_SECRET="webhook-test",
     PUBLIC_BASE_URL="https://api.example.com",
     ALLOW_FAKE_PAYMENTS="true",
+    FREE_FOR_ALL="false",  # the payment tests test payments; test_api sets it true where needed
 )
 
 

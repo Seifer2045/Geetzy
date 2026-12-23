@@ -3,12 +3,11 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { AppText, Button, GiftBoxArt, LanguagePill, LogoMark, Lottie, Screen, showAlert } from '@/components';
-import { brand } from '@/config/brand';
+import { AppText, BrandLockup, Button, GiftBoxArt, LanguagePill, Lottie, Screen, showAlert } from '@/components';
 import { googleErrorMessage } from '@/auth/google';
 import { useT } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
-import { colors, enterUp, fonts, screenPadding, stagger } from '@/theme';
+import { colors, enterUp, fonts, screenPadding, stagger, useLayout, useMediaSize } from '@/theme';
 
 const GoogleG = () => (
   <Svg width={20} height={20} viewBox="0 0 48 48">
@@ -23,6 +22,9 @@ export default function Login() {
   const signInWithGoogle = useAuthStore((s) => s.signInWithGoogle);
   const [loading, setLoading] = useState(false);
   const t = useT().auth;
+  const { textScale } = useLayout();
+  // The gift art takes the height that is left, so the buttons always show without scrolling on normal phones.
+  const art = useMediaSize({ aspect: 1, reserve: 284 + 132 * textScale, minHeight: 120, maxHeight: 230 }).height;
 
   const onGoogle = async () => {
     setLoading(true);
@@ -38,35 +40,32 @@ export default function Login() {
   };
 
   return (
-    <Screen glow="default" scroll={false} contentStyle={styles.content}>
+    <Screen glow="default" fit contentStyle={styles.content}>
+      {/* Three columns: the logo stays centred and the language pill can never sit on it. */}
       <Animated.View entering={enterUp(stagger(0))} style={styles.top}>
-        <View style={styles.brand}>
-          <LogoMark size={34} />
-          <AppText variant="h3" style={{ fontFamily: fonts.bold }}>
-            {brand.name}
-          </AppText>
-        </View>
+        <View style={styles.side} />
+        <BrandLockup size={34} style={styles.brand} />
         {/* App language before sign-in (also in Profile → Language) */}
-        <View style={styles.lang}>
+        <View style={[styles.side, styles.lang]}>
           <LanguagePill />
         </View>
       </Animated.View>
 
       <Animated.View entering={enterUp(stagger(1))} style={styles.hero}>
-        <GiftBoxArt size={230} />
-        <Lottie name="notes" style={styles.notes} />
+        <GiftBoxArt size={art} />
+        <Lottie name="notes" style={[styles.notes, { width: art, height: art, top: -art * 0.13 }]} />
       </Animated.View>
 
       <Animated.View entering={enterUp(stagger(2))} style={{ gap: 12 }}>
         <AppText variant="display" align="center">
           {t.headline}
         </AppText>
-        <AppText variant="bodySm" color="muted" align="center" style={{ fontSize: 14, lineHeight: 21, paddingHorizontal: 12 }}>
+        <AppText variant="bodySm" color="muted" align="center" style={{ fontSize: 14, lineHeight: 21, paddingHorizontal: 12, maxWidth: 420, alignSelf: 'center' }}>
           {t.subtitle}
         </AppText>
       </Animated.View>
 
-      <View style={{ flex: 1 }} />
+      <View style={{ flex: 1, minHeight: 16 }} />
 
       <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12, alignSelf: 'stretch' }}>
         <Button variant="light" label={t.google} icon={<GoogleG />} loading={loading} onPress={onGoogle} />
@@ -88,11 +87,13 @@ export default function Login() {
 }
 
 const styles = StyleSheet.create({
-  content: { flex: 1, alignItems: 'center', paddingHorizontal: screenPadding },
-  top: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', marginTop: 20 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  lang: { position: 'absolute', right: 0 },
+  content: { alignItems: 'center', paddingHorizontal: screenPadding },
+  top: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', marginTop: 20, gap: 8 },
+  // Both sides at least the language pill's width, so the logo shrinks (one line) before anything overlaps.
+  side: { flexGrow: 1, flexBasis: 0, minWidth: 92 },
+  brand: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  lang: { alignItems: 'flex-end' },
   hero: { marginTop: 16, marginBottom: 12, alignItems: 'center', justifyContent: 'center' },
-  notes: { position: 'absolute', width: 230, height: 230, top: -30 },
+  notes: { position: 'absolute' },
   link: { color: colors.textSecondary, textDecorationLine: 'underline', lineHeight: 17 },
 });

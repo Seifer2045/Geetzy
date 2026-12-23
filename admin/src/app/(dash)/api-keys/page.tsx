@@ -3,23 +3,37 @@ import { db } from '@/lib/supabase/admin';
 import { dateTime, num, usd } from '@/lib/format';
 import { RotateKeyForm } from '@/components/RotateKeyForm';
 
-export default async function ApiKeysPage() {
-  await requireAdmin('super');
-  const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-  const [prov, usage] = await Promise.all([
-    db().from('api_providers').select('*').order('provider'),
-    db().from('ai_requests').select('provider,ok,est_cost_usd,latency_ms').gte('created_at', since).limit(20000),
-  ]);
+type Stat = { calls: number; errors: number; cost: number; avgMs: number | null };
 
-  const stats = new Map<string, { calls: number; errors: number; cost: number; lat: number; latN: number }>();
-  for (const r of usage.data ?? []) {
+/** Calls / errors / cost per provider for 30 days: counted in the database (one small row per provider). */
+async function usage(since: string): Promise<Map<string, Stat>> {
+  const out = new Map<string, Stat>();
+  const rpc = await db().rpc('admin_provider_usage', { p_since: since });
+  if (!rpc.error) {
+    for (const r of (rpc.data ?? []) as { provider: string; calls: number; errors: number; cost_usd: number; avg_ms: number | null }[]) {
+      out.set(r.provider, { calls: Number(r.calls), errors: Number(r.errors), cost: Number(r.cost_usd), avgMs: r.avg_ms });
+    }
+    return out;
+  }
+  // Before migration 20261224000000_admin_speed.sql: the old way (pulls the rows, capped).
+  const { data } = await db().from('ai_requests').select('provider,ok,est_cost_usd,latency_ms').gte('created_at', since).limit(20000);
+  const sums = new Map<string, { calls: number; errors: number; cost: number; lat: number; latN: number }>();
+  for (const r of data ?? []) {
     const k = r.provider ?? 'unknown';
-    const s = stats.get(k) ?? { calls: 0, errors: 0, cost: 0, lat: 0, latN: 0 };
+    const s = sums.get(k) ?? { calls: 0, errors: 0, cost: 0, lat: 0, latN: 0 };
     s.calls++; if (!r.ok) s.errors++;
     s.cost += Number(r.est_cost_usd ?? 0);
     if (r.latency_ms) { s.lat += r.latency_ms; s.latN++; }
-    stats.set(k, s);
+    sums.set(k, s);
   }
+  for (const [k, s] of sums) out.set(k, { calls: s.calls, errors: s.errors, cost: s.cost, avgMs: s.latN ? Math.round(s.lat / s.latN) : null });
+  return out;
+}
+
+export default async function ApiKeysPage() {
+  await requireAdmin('super');
+  const since = new Date(Date.now() - 30 * 86400_000).toISOString();
+  const [prov, stats] = await Promise.all([db().from('api_providers').select('*').order('provider'), usage(since)]);
   const configured = !!(process.env.VERCEL_API_TOKEN && process.env.VERCEL_BACKEND_PROJECT_ID);
 
   return (
@@ -52,7 +66,7 @@ export default async function ApiKeysPage() {
               <dl className="grid grid-cols-4 gap-2 text-center">
                 <Mini k="Calls 30d" v={num(s?.calls ?? 0)} />
                 <Mini k="Errors" v={num(s?.errors ?? 0)} bad={!!s?.errors} />
-                <Mini k="Avg ms" v={s?.latN ? num(Math.round(s.lat / s.latN)) : '—'} />
+                <Mini k="Avg ms" v={s?.avgMs != null ? num(s.avgMs) : '—'} />
                 <Mini k="Est. cost" v={usd(s?.cost ?? 0)} />
               </dl>
               <p className="text-xs text-ink-muted">

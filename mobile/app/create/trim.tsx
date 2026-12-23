@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { useEvent, useEventListener } from 'expo';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,7 +19,6 @@ import {
   PressableScale,
   Screen,
   StickyFooter,
-  STICKY_FOOTER_SPACE,
   Toggle,
   TopBar,
   Waveform,
@@ -29,9 +28,10 @@ import { useSafeVideoPlayer } from '@/hooks/useSafeVideoPlayer';
 import { useStartGift } from '@/hooks/useStartGift';
 import { useT } from '@/i18n';
 import { useCreateFlow } from '@/store/createFlow';
-import { colors, enterUp, gradients, radius, screenPadding, stagger } from '@/theme';
+import { colors, enterUp, FONT_CAP_TIGHT, gradients, radius, screenPadding, stagger, useLayout } from '@/theme';
 import { clamp, formatTime } from '@/utils/format';
 
+/** Width of the 15 s window on the track (at most; narrow phones get 62% of the track). */
 const WINDOW_PX = 200;
 const TRACK_H = 88;
 /** Length of the fade in / fade out in the preview. */
@@ -48,7 +48,7 @@ export default function Trim() {
   const flow = useCreateFlow();
   const upload = flow.upload;
   const { data: template } = useTemplate(flow.templateId ?? undefined);
-  const { width } = useWindowDimensions();
+  const { contentWidth, isShort } = useLayout();
   const focused = useIsFocused();
   const { start: startGift, isPending } = useStartGift();
 
@@ -89,9 +89,10 @@ export default function Trim() {
 
   const songSec = Math.max(songLen, clipSec); // drawn length (a short song still fills the window)
   const playSec = known ? Math.min(clipSec, songLen) : clipSec; // what the preview plays
-  const pxPerSec = WINDOW_PX / clipSec;
-  const trackW = width - screenPadding * 2;
-  const windowLeft = (trackW - WINDOW_PX) / 2;
+  const trackW = contentWidth - screenPadding * 2;
+  const windowPx = Math.min(WINDOW_PX, Math.round(trackW * 0.62));
+  const pxPerSec = windowPx / clipSec;
+  const windowLeft = (trackW - windowPx) / 2;
   const maxStart = Math.max(0, Math.floor((songSec - clipSec) * 10) / 10);
   const peaks = useMemo(() => makePeaks(Math.max(30, Math.round(songSec * 2)), 11), [songSec]);
 
@@ -232,7 +233,7 @@ export default function Trim() {
 
   const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
   const progress = realFile ? (playSec > 0 ? pos / playSec : 0) : fake.progress;
-  const playheadX = windowLeft + progress * (playSec / clipSec) * WINDOW_PX;
+  const playheadX = windowLeft + progress * (playSec / clipSec) * windowPx;
 
   const canUse = known && !tooShort;
   const applyPart = () => {
@@ -253,7 +254,6 @@ export default function Trim() {
   return (
     <Screen
       glow="violet"
-      bottomInset={STICKY_FOOTER_SPACE}
       contentStyle={{ gap: 16 }}
       footer={
         <StickyFooter>
@@ -273,12 +273,12 @@ export default function Trim() {
               <AppText variant="label" style={{ fontSize: 14 }} numberOfLines={1}>
                 {upload?.name ?? t.yourSong}
               </AppText>
-              <AppText variant="caption" color={failed ? 'danger' : 'muted'} style={{ fontSize: 11 }}>
+              <AppText variant="caption" color={failed ? 'danger' : 'muted'} numberOfLines={2} style={{ fontSize: 11 }}>
                 {songInfo}
               </AppText>
             </View>
-            <PressableScale onPress={() => router.back()} hitSlop={8}>
-              <AppText variant="label" color="pinkSoft">
+            <PressableScale onPress={() => router.back()} hitSlop={8} style={{ flexShrink: 0 }}>
+              <AppText variant="label" color="pinkSoft" maxScale={FONT_CAP_TIGHT}>
                 {t.change}
               </AppText>
             </PressableScale>
@@ -290,7 +290,7 @@ export default function Trim() {
           <PressableScale
             onPress={toggle}
             disabled={!known}
-            style={styles.video}
+            style={[styles.video, isShort && styles.videoShort]}
             accessibilityRole="button"
             accessibilityLabel={playing ? t.pausePreview : t.playPart}
           >
@@ -299,7 +299,7 @@ export default function Trim() {
             <View style={styles.videoPlay}>
               <IconSwap active={playing} on={<PauseGlyph size={16} color={colors.ink} />} off={<PlayGlyph size={16} color={colors.ink} />} />
             </View>
-            <AppText variant="micro" style={styles.videoName}>
+            <AppText variant="micro" numberOfLines={2} maxScale={1.1} style={styles.videoName}>
               {template?.name ?? t.templateFallback}
             </AppText>
           </PressableScale>
@@ -324,8 +324,8 @@ export default function Trim() {
                 </Animated.View>
               ) : null}
               <View pointerEvents="none" style={[styles.dim, { left: 0, width: windowLeft }]} />
-              <View pointerEvents="none" style={[styles.dim, { left: windowLeft + WINDOW_PX, right: 0 }]} />
-              <View pointerEvents="none" style={[styles.window, { left: windowLeft, width: WINDOW_PX }]}>
+              <View pointerEvents="none" style={[styles.dim, { left: windowLeft + windowPx, right: 0 }]} />
+              <View pointerEvents="none" style={[styles.window, { left: windowLeft, width: windowPx }]}>
                 <View style={[styles.handle, { left: -6 }]}>
                   <View style={styles.grip} />
                 </View>
@@ -338,10 +338,10 @@ export default function Trim() {
           </GestureDetector>
 
           <View style={[styles.times, { paddingHorizontal: windowLeft - 8 }]}>
-            <AppText variant="label" style={{ fontSize: 12 }}>
+            <AppText variant="label" maxScale={FONT_CAP_TIGHT} style={{ fontSize: 12 }}>
               {formatTime(startSec, true)}
             </AppText>
-            <AppText variant="label" style={{ fontSize: 12 }}>
+            <AppText variant="label" maxScale={FONT_CAP_TIGHT} style={{ fontSize: 12 }}>
               {formatTime(startSec + playSec, true)}
             </AppText>
           </View>
@@ -375,7 +375,9 @@ export default function Trim() {
         {known && maxStart > 0 ? (
           <Animated.View entering={enterUp(stagger(3))} style={styles.controls}>
             <PressableScale onPress={() => moveTo(startSec - 1)} style={styles.small} accessibilityLabel={t.back1A11y}>
-              <AppText variant="label">−1s</AppText>
+              <AppText variant="label" maxScale={FONT_CAP_TIGHT}>
+                −1s
+              </AppText>
             </PressableScale>
             <PressableScale
               onPress={() => moveTo(Math.min(maxStart, songLen * 0.28))}
@@ -385,12 +387,14 @@ export default function Trim() {
               accessibilityLabel={t.autoA11y}
             >
               <Icon name="sparkle" size={15} color={colors.pinkSoft} />
-              <AppText variant="label" color="pinkSoft">
+              <AppText variant="label" color="pinkSoft" numberOfLines={1} maxScale={FONT_CAP_TIGHT} style={{ flexShrink: 1 }}>
                 {t.auto}
               </AppText>
             </PressableScale>
             <PressableScale onPress={() => moveTo(startSec + 1)} style={styles.small} accessibilityLabel={t.forward1A11y}>
-              <AppText variant="label">+1s</AppText>
+              <AppText variant="label" maxScale={FONT_CAP_TIGHT}>
+                +1s
+              </AppText>
             </PressableScale>
           </Animated.View>
         ) : null}
@@ -412,9 +416,11 @@ const styles = StyleSheet.create({
   pad: { paddingHorizontal: screenPadding, gap: 16 },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cover: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  // Short phones get a smaller preview, so the trimmer and the button fit without scrolling.
+  videoShort: { width: 80, height: 142 },
   video: { width: 104, height: 184, borderRadius: radius.lg + 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   videoPlay: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },
-  videoName: { position: 'absolute', bottom: 10, left: 10, letterSpacing: 0 },
+  videoName: { position: 'absolute', bottom: 10, left: 10, right: 10, letterSpacing: 0 },
   lengthBadge: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   track: { height: TRACK_H, justifyContent: 'center', overflow: 'hidden', alignSelf: 'center' },
   strip: { position: 'absolute', left: 0, top: (TRACK_H - 70) / 2 },
@@ -436,10 +442,11 @@ const styles = StyleSheet.create({
   miniTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)' },
   miniSel: { position: 'absolute', height: 10, borderRadius: 3 },
   controls: { flexDirection: 'row', gap: 10 },
-  small: { width: 56, height: 42, borderRadius: radius.md, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  small: { minWidth: 56, minHeight: 42, paddingHorizontal: 8, borderRadius: radius.md, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   auto: {
     flex: 1,
-    height: 42,
+    minHeight: 42,
+    paddingHorizontal: 8,
     borderRadius: radius.md,
     flexDirection: 'row',
     alignItems: 'center',

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
-import type { LegalBlock, LegalBullet, LegalDoc } from '@/content/legal';
+import type { LegalBlock, LegalBullet, LegalDoc, LegalHighlight } from '@/content/legal';
 import { useAppLanguage, useT, type AppLanguage } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { colors, enterUp, radius, screenPadding, spacing, stagger } from '@/theme';
@@ -46,8 +46,30 @@ const Block = ({ block }: { block: LegalBlock }) =>
     </View>
   );
 
+/** "At a glance" cards (refund policy): gradient icon tile + title + one line. */
+const Highlights = ({ items, title }: { items: LegalHighlight[]; title: string }) => (
+  <View style={styles.glance}>
+    <AppText variant="overline" color="muted">
+      {title}
+    </AppText>
+    {items.map((h) => (
+      <GlassCard key={h.title} tone="soft" padding={spacing.md} style={styles.glanceCard}>
+        <GradientFill style={styles.glanceIcon}>
+          <Icon name={h.icon} size={18} color={colors.text} />
+        </GradientFill>
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="label">{h.title}</AppText>
+          <AppText variant="caption" color="textSecondary" style={styles.para}>
+            {h.text}
+          </AppText>
+        </View>
+      </GlassCard>
+    ))}
+  </View>
+);
+
 /**
- * A Terms / Privacy style document: header, collapsible contents, numbered sections, contact card.
+ * A Terms / Privacy / Refunds style document: header, collapsible contents, numbered sections, contact card.
  * `hindi` = its Hindi translation: shown first when the app is in Hindi, with a switch to the English original
  * (which prevails) and back.
  */
@@ -95,12 +117,29 @@ export const LegalDocView = ({ doc: english, hindi, shortTitle }: { doc: LegalDo
             </AppText>
           </PressableScale>
         ) : null}
-        <AppText variant="bodySm" color="textSecondary" style={[styles.para, { marginTop: spacing.sm }]}>
-          {doc.intro}
-        </AppText>
+        {doc.intro.split('\n\n').map((para, i, all) =>
+          // The Hindi documents start with a short "English prevails" note: shown smaller, as a note.
+          all.length > 1 && i === 0 ? (
+            <View key={i} style={styles.note}>
+              <AppText variant="caption" color="muted" style={styles.para}>
+                {para}
+              </AppText>
+            </View>
+          ) : (
+            <AppText key={i} variant="bodySm" color="textSecondary" style={[styles.para, { marginTop: spacing.sm }]}>
+              {para}
+            </AppText>
+          ),
+        )}
       </Animated.View>
 
-      <Animated.View entering={enterUp(stagger(1))} style={styles.pad}>
+      {doc.highlights?.length ? (
+        <Animated.View entering={enterUp(stagger(1))} style={styles.pad}>
+          <Highlights items={doc.highlights} title={t.legal.ui.atAGlance} />
+        </Animated.View>
+      ) : null}
+
+      <Animated.View entering={enterUp(stagger(doc.highlights?.length ? 2 : 1))} style={styles.pad}>
         <GlassCard tone="soft" padding={6}>
           <PressableScale
             onPress={() => setShowContents((v) => !v)}
@@ -200,4 +239,8 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: radius.pill, marginTop: 7 },
   term: { color: colors.text, fontSize: 13, lineHeight: 20 },
   contactHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  note: { marginTop: spacing.sm, borderLeftWidth: 2, borderLeftColor: colors.pinkSoft, paddingLeft: spacing.sm + 2, opacity: 0.9 },
+  glance: { gap: spacing.sm },
+  glanceCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  glanceIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

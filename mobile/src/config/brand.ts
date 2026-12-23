@@ -15,4 +15,14 @@ export const brand = {
     gstin: '',
     effectiveDate: '3 December 2026',
   },
+  /**
+   * Public website (the admin Vercel project). /terms + /privacy need no login: the app shows them in a WebView
+   * (`LegalWebView`) and Play Console uses /privacy. `EXPO_PUBLIC_WEB_URL` overrides it (e.g. a local `next dev`).
+   */
+  webUrl: (process.env.EXPO_PUBLIC_WEB_URL || 'https://geetzy-admin.vercel.app').replace(/\/+$/, ''),
 } as const;
+
+/** The public legal page in the app's language. `embed=1` hides the site's own header + footer (the app has a TopBar). */
+export type LegalDocKey = 'terms' | 'privacy' | 'refunds';
+export const legalUrl = (doc: LegalDocKey, lang: 'en' | 'hi') =>
+  `${brand.webUrl}/${doc}?${lang === 'hi' ? 'lang=hi&' : ''}embed=1`;

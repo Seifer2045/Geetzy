@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Share, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
@@ -7,20 +7,29 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { useTemplate } from '@/api/hooks';
-import { AppText, Badge, Button, Icon, IconButton, type IconName, IconSwap, PlayGlyph, PressableScale } from '@/components';
+import { AppText, Badge, Button, Icon, IconButton, type IconName, IconSwap, PlayGlyph, PressableScale, BrandLoader } from '@/components';
 import { useT } from '@/i18n';
 import { useCreateFlow } from '@/store/createFlow';
-import { colors, enterUp, radius, screenPadding, stagger } from '@/theme';
+import { colors, enterUp, FONT_CAP_TIGHT, MAX_CONTENT_W, radius, screenPadding, stagger, useLayout, useMediaSize } from '@/theme';
 
-/** Room under the scroll content for the Continue footer (button 56 + fade + padding). */
+/** Room under the scroll content for the Continue footer before it is measured (button 56 + fade + padding). */
 const FOOTER_SPACE = 112;
+/** Height of everything but the card at normal font size (top bar, title, ID, facts, description, footer)… */
+const RESERVE_FIXED = 291;
+/** …and the part of it that grows with the font size. */
+const RESERVE_TEXT = 132;
 
 export default function TemplatePreview() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const tr = useT();
   const c = tr.create;
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { textScale, isNarrow, isLargeText } = useLayout();
+  // The 9:16 card takes the height that is left, so name, facts and Continue fit on one screen on normal phones.
+  const card = useMediaSize({ aspect: 9 / 16, reserve: RESERVE_FIXED + RESERVE_TEXT * textScale, minHeight: 300, maxHeight: 533 });
+  const [footerH, setFooterH] = useState(FOOTER_SPACE);
+  // Narrow phone or big font size: the four facts sit 2 × 2 instead of in one squeezed row.
+  const factsGrid = isNarrow || isLargeText;
   const { data: t, isLoading } = useTemplate(id);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -28,14 +37,14 @@ export default function TemplatePreview() {
   if (isLoading || !t) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator color={colors.pink} />
+        <BrandLoader size={72} />
       </View>
     );
   }
 
   // The preview is a 9:16 video: show it whole as a card, not cropped into a wide hero.
-  const cardW = Math.min(Math.round(width * 0.64), 300);
-  const cardH = Math.round((cardW * 16) / 9);
+  const cardW = card.width;
+  const cardH = card.height;
 
   const facts: { icon: IconName; value: string; label: string }[] = [
     { icon: 'clock', value: c.seconds(t.durationSec), label: c.length },
@@ -66,7 +75,7 @@ export default function TemplatePreview() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: FOOTER_SPACE + Math.max(insets.bottom, 12) }}
+        contentContainerStyle={[styles.column, { paddingTop: insets.top + 12, paddingBottom: footerH + 8 }]}
       >
         <View style={styles.topBar}>
           <IconButton icon="back" label={tr.common.goBack} size={40} tone="dark" onPress={() => router.back()} />
@@ -105,12 +114,12 @@ export default function TemplatePreview() {
             <View style={styles.cardBottom}>
               <View style={styles.pill}>
                 <Icon name="volume" size={14} />
-                <AppText variant="caption" style={{ fontSize: 11 }}>
+                <AppText variant="caption" maxScale={1.1} numberOfLines={1} style={{ fontSize: 11, flexShrink: 1 }}>
                   {c.tapForSound}
                 </AppText>
               </View>
-              <View style={styles.pill}>
-                <AppText variant="micro">{`0:${String(t.durationSec).padStart(2, '0')}`}</AppText>
+              <View style={[styles.pill, { flexShrink: 0 }]}>
+                <AppText variant="micro" maxScale={1.1}>{`0:${String(t.durationSec).padStart(2, '0')}`}</AppText>
               </View>
             </View>
           </PressableScale>
@@ -119,7 +128,7 @@ export default function TemplatePreview() {
         {/* Info */}
         <View style={styles.info}>
           <Animated.View entering={enterUp(stagger(1))} style={{ alignItems: 'center', gap: 10 }}>
-            <AppText variant="h1" align="center" style={{ fontSize: 26, lineHeight: 32 }}>
+            <AppText variant="h1" align="center" numberOfLines={2} style={{ fontSize: 26, lineHeight: 32 }}>
               {t.name}
             </AppText>
             <View style={styles.metaRow}>
@@ -127,24 +136,26 @@ export default function TemplatePreview() {
                 <AppText variant="micro" color="muted">
                   {c.idLabel}
                 </AppText>
-                <AppText variant="label" style={{ fontSize: 12, letterSpacing: 0.5 }}>
+                <AppText variant="label" maxScale={FONT_CAP_TIGHT} style={{ fontSize: 12, letterSpacing: 0.5 }}>
                   {t.id}
                 </AppText>
                 <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? colors.success : colors.muted} />
               </PressableScale>
             </View>
           </Animated.View>
-          <Animated.View entering={enterUp(stagger(2))} style={styles.facts}>
+          <Animated.View entering={enterUp(stagger(2))} style={[styles.facts, factsGrid && styles.factsGrid]}>
             {facts.map((f, i) => (
-              <View key={f.label} style={styles.factWrap}>
+              <View key={f.label} style={[styles.factWrap, factsGrid && styles.factWrapGrid]}>
                 <View style={styles.fact}>
                   <Icon name={f.icon} size={18} color={colors.pinkSoft} />
-                  <AppText variant="label">{f.value}</AppText>
-                  <AppText variant="micro" color="muted" style={{ letterSpacing: 0 }}>
+                  <AppText variant="label" align="center" maxScale={FONT_CAP_TIGHT}>
+                    {f.value}
+                  </AppText>
+                  <AppText variant="micro" color="muted" align="center" style={{ letterSpacing: 0 }}>
                     {f.label}
                   </AppText>
                 </View>
-                {i < facts.length - 1 ? <View style={styles.divider} /> : null}
+                {i < facts.length - 1 && !factsGrid ? <View style={styles.divider} /> : null}
               </View>
             ))}
           </Animated.View>
@@ -163,8 +174,11 @@ export default function TemplatePreview() {
         colors={['rgba(10,10,15,0)', colors.bg, colors.bg]}
         locations={[0, 0.35, 1]}
         style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 10 }]}
+        onLayout={(e) => setFooterH(Math.round(e.nativeEvent.layout.height))}
       >
-        <Button label={tr.common.continue} onPress={useTemplateNow} />
+        <View style={styles.footerInner}>
+          <Button label={tr.common.continue} onPress={useTemplateNow} />
+        </View>
       </LinearGradient>
     </View>
   );
@@ -172,6 +186,8 @@ export default function TemplatePreview() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  // Tablets / open foldables: one centred column.
+  column: { width: '100%', maxWidth: MAX_CONTENT_W, alignSelf: 'center' },
   loading: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0.22 },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: screenPadding },
@@ -197,8 +213,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingLeft: 3,
   },
-  cardBottom: { position: 'absolute', bottom: 12, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  cardBottom: { position: 'absolute', bottom: 12, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  pill: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
   info: { paddingHorizontal: screenPadding, gap: 16, marginTop: 20 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   idPill: {
@@ -214,7 +230,10 @@ const styles = StyleSheet.create({
   },
   facts: { flexDirection: 'row', paddingVertical: 12, borderRadius: radius.lg, backgroundColor: colors.glassSoft, borderWidth: 1, borderColor: colors.border },
   factWrap: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  fact: { flex: 1, alignItems: 'center', gap: 3 },
+  factsGrid: { flexWrap: 'wrap', rowGap: 12 },
+  factWrapGrid: { flex: 0, width: '50%' },
+  fact: { flex: 1, alignItems: 'center', gap: 3, paddingHorizontal: 4 },
   divider: { width: 1, height: 40, backgroundColor: 'rgba(255,255,255,0.08)' },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 32, paddingHorizontal: screenPadding },
+  footerInner: { width: '100%', maxWidth: MAX_CONTENT_W - screenPadding * 2, alignSelf: 'center' },
 });

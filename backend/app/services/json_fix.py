@@ -150,7 +150,7 @@ def fix(raw: Any, *, photos_min: int = 1, photos_max: int = 5) -> FixResult:
     for attempt in range(1, MAX_ATTEMPTS + 1):
         started = time.monotonic()
         try:
-            reply = claude.chat_json(SYSTEM, messages)
+            reply = claude.chat_json(SYSTEM, messages, speed=s.ai_speed)
             _log_ai(s.ai_model, True, started, None)
         except Exception as e:
             _log_ai(s.ai_model, False, started, str(e))

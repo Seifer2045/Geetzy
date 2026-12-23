@@ -6,7 +6,7 @@ import { AppText, Button, Input, Screen, TopBar } from '@/components';
 import { isTestPhone } from '@/auth/phone';
 import { useT } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
-import { colors, enterUp, exitUp, fonts, radius, screenPadding } from '@/theme';
+import { colors, enterUp, exitUp, FONT_CAP_TEXT, fonts, radius, screenPadding, useLayout } from '@/theme';
 
 const OTP_LENGTH = 6;
 
@@ -14,6 +14,8 @@ const OTP_LENGTH = 6;
 export default function PhoneLogin() {
   const signInWithPhone = useAuthStore((s) => s.signInWithPhone);
   const t = useT().auth;
+  // Six boxes always fit the row (narrow phones): at most 48 wide.
+  const otpBoxW = Math.min(48, Math.floor((useLayout().contentWidth - screenPadding * 2 - 6 * 5) / 6));
   const [phone, setPhone] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [otp, setOtp] = useState('');
@@ -58,7 +60,7 @@ export default function PhoneLogin() {
   };
 
   return (
-    <Screen glow="top" scroll={false} contentStyle={{ flex: 1 }}>
+    <Screen glow="top" scroll={false}>
       <TopBar title="" onBack={back} />
       <View style={styles.body}>
         {step === 'phone' ? (
@@ -100,6 +102,7 @@ export default function PhoneLogin() {
                   setError(null);
                 }}
                 keyboardType="number-pad"
+                maxFontSizeMultiplier={FONT_CAP_TEXT}
                 maxLength={OTP_LENGTH}
                 style={styles.hiddenInput}
                 accessibilityLabel={t.otpLabel}
@@ -111,7 +114,7 @@ export default function PhoneLogin() {
                   const ch = otp[i];
                   const active = i === otp.length;
                   return (
-                    <View key={i} style={[styles.otpBox, active && styles.otpActive, ch ? styles.otpFilled : null]}>
+                    <View key={i} style={[styles.otpBox, { width: otpBoxW }, active && styles.otpActive, ch ? styles.otpFilled : null]}>
                       <AppText variant="h3" style={{ fontFamily: fonts.bold }}>
                         {ch ?? ''}
                       </AppText>
@@ -127,7 +130,7 @@ export default function PhoneLogin() {
             {error}
           </AppText>
         ) : null}
-        <View style={{ flex: 1 }} />
+        <View style={{ flex: 1, minHeight: 24 }} />
         {step === 'phone' ? (
           <Button label={t.sendCode} disabled={!validPhone} loading={loading} onPress={sendOtp} />
         ) : (
@@ -139,12 +142,11 @@ export default function PhoneLogin() {
 }
 
 const styles = StyleSheet.create({
-  body: { flex: 1, paddingHorizontal: screenPadding, paddingTop: 12 },
+  body: { flexGrow: 1, paddingHorizontal: screenPadding, paddingTop: 12 },
   hiddenInput: { position: 'absolute', width: '100%', height: 56, opacity: 0.01, zIndex: 2 },
-  otpRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  otpRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
   otpBox: {
-    width: 48,
-    height: 56,
+    minHeight: 56,
     borderRadius: radius.md + 2,
     backgroundColor: colors.glassSoft,
     borderWidth: 1,

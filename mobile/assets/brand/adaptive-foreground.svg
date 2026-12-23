@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-128 -128 768 768">
+<defs><linearGradient id="gMark" x1="150" y1="128" x2="372" y2="392" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4D8D"/><stop offset="0.5" stop-color="#C04CF0"/><stop offset="1" stop-color="#7C5CFF"/></linearGradient></defs>
+<path id="g-ring" d="M343.69 177.04 A118 118 0 1 0 374 256 L 330 256" fill="none" stroke="url(#gMark)" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+<rect id="bar-1" x="262" y="210" width="24" height="92" rx="12" fill="#FFFFFF"/>
+<rect id="bar-2" x="224" y="226" width="24" height="60" rx="12" fill="#FFFFFF"/>
+<rect id="bar-3" x="186" y="238" width="24" height="36" rx="12" fill="#FFFFFF"/>
+<path id="spark" d="M392 190 C393.68 198.96 397.04 202.32 406 204 C397.04 205.68 393.68 209.04 392 218 C390.32 209.04 386.96 205.68 378 204 C386.96 202.32 390.32 198.96 392 190 Z" fill="#FFC857"/>
+</svg>

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { VideoView } from 'expo-video';
@@ -29,19 +29,34 @@ import {
   Screen,
   TopBar,
   showAlert,
+  BrandBars,
+  BrandLoader,
 } from '@/components';
 import { InstagramGlyph, SOCIAL, StoryRing, WhatsAppGlyph } from '@/components/SocialGlyph';
 import { useFakePlayback } from '@/hooks/useFakePlayback';
 import { brand } from '@/config/brand';
 import { env } from '@/config/env';
+import { features } from '@/config/features';
 import { useT } from '@/i18n';
 import { ShareError, prefetchVideo, shareVideo, type ShareTarget, useSocialApps } from '@/share/social';
 import { useCreateFlow } from '@/store/createFlow';
-import { colors, enterUp, fonts, radius, screenPadding, spacing, stagger } from '@/theme';
-import { formatPrice } from '@/utils/format';
+import { colors, enterUp, FONT_CAP_TIGHT, fonts, radius, screenPadding, spacing, stagger, useLayout, useMediaSize } from '@/theme';
 
-/** Video card sizes (9:16). Big while they decide to pay, smaller once the share buttons need the room. */
-const CARD = { big: { w: 228, h: 405 }, small: { w: 188, h: 334 } } as const;
+/**
+ * Video card heights (9:16): the card takes the height left over by the rest of the screen, so the pay button (or the
+ * share buttons) show without scrolling on normal phones. Big while they decide to pay, smaller once sharing.
+ * `fixed` = everything else at normal font size, `text` = the part of it that grows with the font size.
+ */
+const CARD = {
+  pay: { min: 260, max: 405, fixed: 270, text: 188 },
+  share: { min: 200, max: 334, fixed: 306, text: 85 },
+  making: { min: 240, max: 334, fixed: 200, text: 150 },
+} as const;
+/** The Instagram / WhatsApp story tiles row (when one of the apps is installed). */
+const TILES_H = 140;
+/** Round share buttons: widest one gets, gap between them. */
+const ROUND_W = 68;
+const ROUND_GAP = spacing.lg;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Video card
@@ -153,7 +168,7 @@ const StoryTile = ({
       <StoryRing kind={kind} size={50} />
       <View style={styles.tileGlyph}>
         {busy ? (
-          <ActivityIndicator size="small" color={colors.text} />
+          <BrandBars color={colors.text} height={18} />
         ) : kind === 'instagram' ? (
           <InstagramGlyph size={22} color={colors.text} />
         ) : (
@@ -162,10 +177,10 @@ const StoryTile = ({
       </View>
     </View>
     <View style={{ gap: 2 }}>
-      <AppText variant="label" style={{ fontSize: 14 }}>
+      <AppText variant="label" numberOfLines={2} maxScale={FONT_CAP_TIGHT} style={{ fontSize: 14 }}>
         {title}
       </AppText>
-      <AppText variant="caption" color="muted" numberOfLines={2}>
+      <AppText variant="caption" color="muted" numberOfLines={2} maxScale={FONT_CAP_TIGHT}>
         {hint}
       </AppText>
     </View>
@@ -180,7 +195,9 @@ const RoundAction = ({
   busy,
   disabled,
   onPress,
+  width,
 }: {
+  width: number;
   label: string;
   tint: string;
   glyph: React.ReactNode;
@@ -188,11 +205,11 @@ const RoundAction = ({
   disabled: boolean;
   onPress: () => void;
 }) => (
-  <PressableScale onPress={onPress} disabled={disabled} style={styles.round} accessibilityRole="button" accessibilityLabel={label}>
+  <PressableScale onPress={onPress} disabled={disabled} style={[styles.round, { width }]} accessibilityRole="button" accessibilityLabel={label}>
     <View style={[styles.roundIcon, { backgroundColor: `${tint}1F`, borderColor: `${tint}55` }]}>
-      {busy ? <ActivityIndicator size="small" color={tint} /> : glyph}
+      {busy ? <BrandBars color={tint} height={18} /> : glyph}
     </View>
-    <AppText variant="caption" color="textSecondary">
+    <AppText variant="caption" color="textSecondary" numberOfLines={1} maxScale={1.1} adjustsFontSizeToFit minimumFontScale={0.8}>
       {label}
     </AppText>
   </PressableScale>
@@ -247,8 +264,30 @@ export default function Preview() {
   const hdReady = paid && Boolean(gift?.hdUrl);
   const videoUrl = hdReady ? gift?.hdUrl : gift?.previewUrl;
   const realVideo = videoUrl?.startsWith('http') ? videoUrl : null; // mock uses mock:// placeholders
-  const making = paid && !hdReady && Boolean(realVideo);
+
+  // Free app (features.freeForAll): no pay screen. A ready preview is unlocked automatically, once per gift; the screen
+  // shows "Making HD" meanwhile, and a Try again card if the unlock fails.
+  const autoUnlock = features.freeForAll && gift?.status === 'preview_ready';
+  const unlockedFor = useRef<string | null>(null);
+  const unlock = verify.mutate;
+  useEffect(() => {
+    if (!autoUnlock || !giftId || unlockedFor.current === giftId) return;
+    unlockedFor.current = giftId;
+    unlock(giftId);
+  }, [autoUnlock, giftId, unlock]);
+  const unlockFailed = autoUnlock && verify.isError;
+  const unlocking = autoUnlock && !verify.isError;
+
+  const making = (paid && !hdReady && Boolean(realVideo)) || unlocking;
   const sharing = paid && !making;
+  const tiles = (apps.instagram ? 1 : 0) + (apps.whatsapp ? 1 : 0);
+
+  const { textScale, contentWidth } = useLayout();
+  const plan = making || unlockFailed ? CARD.making : sharing ? CARD.share : CARD.pay;
+  const tilesSpace = sharing && apps.checked && tiles > 0 ? TILES_H * textScale : 0;
+  const media = useMediaSize({ aspect: 9 / 16, reserve: plan.fixed + plan.text * textScale + tilesSpace, minHeight: plan.min, maxHeight: plan.max });
+  // Four round buttons always fit one row (narrow phones): each at most 68 wide.
+  const roundW = Math.min(ROUND_W, Math.floor((contentWidth - screenPadding * 2 - ROUND_GAP * 3) / 4));
 
   // Fetch the HD file as soon as the share buttons show, so the first tap opens the app at once.
   useEffect(() => {
@@ -258,7 +297,7 @@ export default function Preview() {
   if (!gift) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator color={colors.pink} />
+        <BrandLoader size={72} />
       </View>
     );
   }
@@ -299,8 +338,7 @@ export default function Preview() {
     router.dismissTo('/(tabs)/library');
   };
 
-  const size = sharing ? CARD.small : CARD.big;
-  const tiles = (apps.instagram ? 1 : 0) + (apps.whatsapp ? 1 : 0);
+  const size = { w: media.width, h: media.height };
   const storyHint = env.facebookAppId ? t.preview.storyDirect : t.preview.storyPick;
 
   return (
@@ -309,8 +347,8 @@ export default function Preview() {
 
       {/* Video + animation layer */}
       <View style={[styles.stage, { height: size.h }]}>
-        {!paid ? (
-          <View pointerEvents="none" style={[styles.halo, { top: (size.h - 440) / 2 }]}>
+        {!paid && !making && !unlockFailed ? (
+          <View pointerEvents="none" style={[styles.halo, { top: (size.h - 440) / 2 }, { transform: [{ scale: size.h / CARD.pay.max }] }]}>
             <Lottie name="halo" style={StyleSheet.absoluteFill} />
           </View>
         ) : null}
@@ -329,15 +367,26 @@ export default function Preview() {
       </View>
 
       <View style={{ paddingHorizontal: screenPadding }}>
-        {making ? (
+        {unlockFailed ? (
+          <Animated.View key="unlockFailed" entering={enterUp(0)} style={{ gap: spacing.lg }}>
+            <GlassCard padding={spacing.lg} rounded={radius.xl} style={{ gap: 4 }}>
+              <AppText variant="title">{t.preview.couldNotUnlock}</AppText>
+              <AppText variant="bodySm" color="muted">
+                {t.preview.checkAndRetry}
+              </AppText>
+            </GlassCard>
+            <Button label={t.common.tryAgain} onPress={() => verify.mutate(gift.id)} />
+            <Button label={t.preview.goToLibrary} variant="glass" onPress={finish} />
+          </Animated.View>
+        ) : making ? (
           <Animated.View key="making" entering={enterUp(0)} style={{ gap: spacing.lg }}>
             <GlassCard padding={spacing.lg} rounded={radius.xl} style={{ gap: spacing.md }}>
               <View style={styles.makingHead}>
                 <View style={styles.eq}>
-                  <Lottie name="equalizer" style={StyleSheet.absoluteFill} />
+                  <BrandLoader size={34} />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <AppText variant="title">{t.preview.paymentDone}</AppText>
+                  <AppText variant="title">{features.freeForAll ? t.preview.almostThere : t.preview.paymentDone}</AppText>
                   <AppText variant="bodySm" color="muted">
                     {t.preview.makingHdBody}
                   </AppText>
@@ -395,6 +444,7 @@ export default function Preview() {
               <View style={styles.roundRow}>
                 {apps.whatsapp ? (
                   <RoundAction
+                    width={roundW}
                     label="WhatsApp"
                     tint={SOCIAL.whatsapp}
                     glyph={<WhatsAppGlyph color={SOCIAL.whatsapp} />}
@@ -405,6 +455,7 @@ export default function Preview() {
                 ) : null}
                 {apps.instagram ? (
                   <RoundAction
+                    width={roundW}
                     label="Instagram"
                     tint={SOCIAL.instagram}
                     glyph={<InstagramGlyph color={SOCIAL.instagram} />}
@@ -414,6 +465,7 @@ export default function Preview() {
                   />
                 ) : null}
                 <RoundAction
+                  width={roundW}
                   label={t.preview.save}
                   tint={colors.violet}
                   glyph={<Icon name="download" size={22} color={colors.violet} />}
@@ -422,6 +474,7 @@ export default function Preview() {
                   onPress={() => void share('save')}
                 />
                 <RoundAction
+                  width={roundW}
                   label={t.preview.more}
                   tint={colors.gold}
                   glyph={<Icon name="share" size={22} color={colors.gold} />}
@@ -451,20 +504,12 @@ export default function Preview() {
                     {offer ? (
                       <View style={styles.voucher}>
                         <Icon name="sparkle" size={11} color={colors.success} strokeWidth={2.4} />
-                        <AppText variant="micro" style={{ color: colors.success }}>
+                        <AppText variant="micro" style={{ color: colors.success, flexShrink: 1 }}>
                           {t.preview.voucherApplied(offer.label)}
                         </AppText>
                       </View>
                     ) : null}
                   </View>
-                  {offer ? (
-                    <AppText variant="title" color="faint" style={styles.struck}>
-                      {formatPrice(offer.originalPrice)}
-                    </AppText>
-                  ) : null}
-                  <AppText variant="h2" color="gold">
-                    {free ? t.common.free : formatPrice(price)}
-                  </AppText>
                 </View>
                 <View style={styles.divider} />
                 <Tick text={t.preview.tickNoWatermark} />
@@ -472,13 +517,8 @@ export default function Preview() {
                 <Tick text={t.preview.tickKeep} />
               </GlassCard>
             </Animated.View>
-            <Animated.View entering={enterUp(stagger(3))} style={{ gap: spacing.sm }}>
-              <Button label={free ? t.preview.getHdFree : t.preview.payAndGet(formatPrice(price))} loading={verify.isPending} onPress={pay} />
-              <PressableScale onPress={() => router.back()} style={{ alignSelf: 'center', padding: 8 }}>
-                <AppText variant="label" color="pinkSoft">
-                  {t.preview.changeSongPhotos}
-                </AppText>
-              </PressableScale>
+            <Animated.View entering={enterUp(stagger(3))}>
+              <Button label={t.common.continue} loading={verify.isPending} onPress={pay} />
             </Animated.View>
           </View>
         )}
@@ -528,18 +568,17 @@ const styles = StyleSheet.create({
   tileRing: { width: 50, height: 50 },
   tileGlyph: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
 
-  roundRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.lg },
-  round: { alignItems: 'center', gap: 6, width: 68 },
+  roundRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: ROUND_GAP },
+  round: { alignItems: 'center', gap: 6 },
   roundIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
 
   makingHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  eq: { width: 48, height: 48, borderRadius: radius.lg, backgroundColor: colors.glassStrong, overflow: 'hidden' },
+  eq: { width: 48, height: 48, borderRadius: radius.lg, backgroundColor: colors.glassStrong, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   sweepTrack: { height: 4, borderRadius: 2, backgroundColor: colors.glassStrong, overflow: 'hidden' },
   sweep: { position: 'absolute', top: 0, bottom: 0, width: '40%', borderRadius: 2, overflow: 'hidden', backgroundColor: colors.magenta },
 
   priceHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   voucher: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  struck: { textDecorationLine: 'line-through' },
   divider: { height: 1, backgroundColor: colors.border },
   tickRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2 },
   tick: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' },

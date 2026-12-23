@@ -30,9 +30,10 @@ import {
   type IconName,
   type SwipeA11y,
   type SwipeAction,
+  BrandLoader,
 } from '@/components';
 import { useT } from '@/i18n';
-import { colors, enterUp, fonts, gradients, radius, screenPadding, spacing } from '@/theme';
+import { colors, enterUp, FONT_CAP_TIGHT, fonts, gradients, MAX_CONTENT_W, radius, screenPadding, spacing } from '@/theme';
 import { daysLeft, timeAgo } from '@/utils/format';
 
 type Section = { key: 'today' | 'earlier'; data: AppNotification[] };
@@ -142,13 +143,13 @@ export default function NotificationsScreen() {
   return (
     <View style={styles.root}>
       <GlowBackground variant="top" />
-      <View style={{ paddingTop: insets.top + 8 }}>
+      <View style={[styles.column, { paddingTop: insets.top + 8 }]}>
         <TopBar
           title={t.notifications.title}
           right={
             box === 'inbox' && unread > 0 ? (
               <PressableScale onPress={() => markRead.mutate('all')} accessibilityRole="button" hitSlop={10}>
-                <AppText variant="label" color="pink">
+                <AppText variant="label" color="pink" numberOfLines={1} maxScale={FONT_CAP_TIGHT}>
                   {t.notifications.markAllRead}
                 </AppText>
               </PressableScale>
@@ -169,7 +170,7 @@ export default function NotificationsScreen() {
       </View>
       {list.isLoading ? (
         <View style={styles.loading}>
-          <Lottie name="loader" style={{ width: 72, height: 72 }} />
+          <BrandLoader size={72} />
         </View>
       ) : (
         <SectionList
@@ -178,7 +179,7 @@ export default function NotificationsScreen() {
           keyExtractor={(n) => n.id}
           stickySectionHeadersEnabled={false}
           onScrollBeginDrag={closeOpenSwipeRow}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 96 }, !sections.length && { flexGrow: 1 }]}
+          contentContainerStyle={[styles.column, styles.list, { paddingBottom: insets.bottom + 96 }, !sections.length && { flexGrow: 1 }]}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.pink} colors={[colors.pink]} progressBackgroundColor={colors.surfaceRaised} />
           }
@@ -283,7 +284,7 @@ const ImageCard = ({ n, dim, a11y, onPress }: ItemProps) => {
       <View style={styles.imageTop}>
         {unread ? (
           <View style={styles.newPill}>
-            <AppText variant="micro" style={{ color: colors.ink }}>
+            <AppText variant="micro" maxScale={1.1} style={{ color: colors.ink }}>
               {t.new}
             </AppText>
           </View>
@@ -291,7 +292,7 @@ const ImageCard = ({ n, dim, a11y, onPress }: ItemProps) => {
           <View />
         )}
         <View style={styles.timeRow}>
-          <AppText variant="caption" color="textSecondary">
+          <AppText variant="caption" color="textSecondary" maxScale={FONT_CAP_TIGHT}>
             {timeAgo(n.createdAt)}
           </AppText>
           {unread ? <UnreadDot /> : null}
@@ -404,6 +405,8 @@ const EmptyArchive = ({ onBack }: { onBack: () => void }) => {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  // Tablets / open foldables: one centred column.
+  column: { width: '100%', maxWidth: MAX_CONTENT_W, alignSelf: 'center' },
   tabs: { paddingHorizontal: screenPadding, paddingTop: spacing.md },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { paddingHorizontal: screenPadding, paddingTop: spacing.xs },
@@ -424,7 +427,8 @@ const styles = StyleSheet.create({
   chipGold: { backgroundColor: 'rgba(255,200,87,0.08)', borderColor: 'rgba(255,200,87,0.4)' },
   chipGreen: { backgroundColor: 'rgba(43,217,124,0.08)', borderColor: 'rgba(43,217,124,0.4)' },
   chipIcon: { width: 30, height: 30, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
-  imageCard: { height: 172, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: gradients.collection[0], justifyContent: 'space-between' },
+  // minHeight: a long title / body at a big font size makes the card taller instead of being cut off.
+  imageCard: { minHeight: 172, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: gradients.collection[0], justifyContent: 'space-between' },
   imageTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: spacing.md },
   newPill: { backgroundColor: colors.text, borderRadius: radius.pill, paddingHorizontal: spacing.sm + 2, paddingVertical: 3 },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -448,7 +452,8 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 15 },
   rowMeta: { alignItems: 'flex-end', gap: spacing.md, minWidth: 34 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.pink },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, paddingBottom: 80 },
+  // No extra bottom padding: the list already keeps room at the bottom, so the empty inbox doesn't scroll.
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl },
   emptyArt: { width: 150, height: 150, marginBottom: spacing.md },
   emptyText: { marginTop: spacing.xs, maxWidth: 290 },
   emptyCta: { marginTop: spacing.xxl, alignSelf: 'stretch' },

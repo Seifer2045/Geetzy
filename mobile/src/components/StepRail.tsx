@@ -52,7 +52,7 @@ const Segment = ({ label, state, complete, index, count, onPress }: { label: str
       </View>
       <View style={styles.labelRow}>
         {state === 'done' || complete ? <Icon name="check" size={11} strokeWidth={3} color={complete ? colors.success : colors.textSecondary} /> : null}
-        <AppText variant="caption" numberOfLines={1} style={{ color: textColor }}>
+        <AppText variant="caption" numberOfLines={1} maxScale={1.1} style={{ color: textColor, flexShrink: 1 }}>
           {label}
         </AppText>
       </View>

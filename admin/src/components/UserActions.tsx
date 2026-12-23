@@ -45,7 +45,13 @@ export function GrantForm({ userId }: { userId: string }) {
 export function BlockForm({ userId, blocked }: { userId: string; blocked: boolean }) {
   const [state, action, pending] = useActionState(blockAction, init);
   return (
-    <form action={action} className="space-y-2">
+    <form
+      action={action} className="space-y-2"
+      onSubmit={(e) => {
+        const ok = window.confirm(blocked ? 'Unblock this user? They can sign in and make videos again.' : 'Block this user? They will not be able to use the app.');
+        if (!ok) e.preventDefault();
+      }}
+    >
       <input type="hidden" name="userId" value={userId} />
       <input type="hidden" name="block" value={blocked ? '0' : '1'} />
       <Msg s={state} />
@@ -59,7 +65,10 @@ export function BlockForm({ userId, blocked }: { userId: string; blocked: boolea
 export function ClearCreditsForm({ userId }: { userId: string }) {
   const [state, action, pending] = useActionState(resetGrantAction, init);
   return (
-    <form action={action} className="space-y-2">
+    <form
+      action={action} className="space-y-2"
+      onSubmit={(e) => { if (!window.confirm('Remove all free videos and Unlimited from this user?')) e.preventDefault(); }}
+    >
       <input type="hidden" name="userId" value={userId} />
       <Msg s={state} />
       <button className="btn-glass" disabled={pending}>Clear all credits</button>

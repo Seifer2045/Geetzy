@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useEffect } from 'react';
-import { colors, gradients, layout, radius, screenPadding, spacing } from '@/theme';
+import { colors, FONT_CAP_TIGHT, gradients, layout, radius, screenPadding, spacing } from '@/theme';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
 import { PressableScale } from './PressableScale';
@@ -73,12 +73,14 @@ export const Chip = ({
   const inner = (
     <View style={styles.chipRow}>
       {icon ? <Icon name={icon} size={14} color={fg} /> : null}
-      <AppText variant={selected ? 'label' : 'caption'} style={{ color: fg, fontSize: 13 }}>
+      <AppText variant={selected ? 'label' : 'caption'} maxScale={FONT_CAP_TIGHT} style={{ color: fg, fontSize: 13, flexShrink: 1 }}>
         {label}
       </AppText>
       {count !== undefined ? (
         <View style={[styles.count, { backgroundColor: selected ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)' }]}>
-          <AppText variant="micro">{count}</AppText>
+          <AppText variant="micro" maxScale={1}>
+            {count}
+          </AppText>
         </View>
       ) : null}
     </View>
@@ -114,12 +116,12 @@ export const Segmented = <T extends string>({
       const inner = (
         <View style={styles.segInner}>
           {o.icon ? <Icon name={o.icon} size={15} color={on ? colors.text : colors.textSecondary} /> : null}
-          <AppText variant="label" style={{ color: on ? colors.text : colors.textSecondary }}>
+          <AppText variant="label" numberOfLines={1} maxScale={FONT_CAP_TIGHT} style={{ color: on ? colors.text : colors.textSecondary, flexShrink: 1 }}>
             {o.label}
           </AppText>
           {o.count !== undefined ? (
             <View style={[styles.segCount, { backgroundColor: on ? 'rgba(255,255,255,0.22)' : colors.glassStrong }]}>
-              <AppText variant="micro" style={{ color: on ? colors.text : colors.muted }}>
+              <AppText variant="micro" maxScale={1} style={{ color: on ? colors.text : colors.muted }}>
                 {o.count > 99 ? '99+' : o.count}
               </AppText>
             </View>
@@ -173,10 +175,12 @@ export const IconButton = ({
 // ---------------------------------------------------------------- SectionHeader
 export const SectionHeader = ({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) => (
   <View style={styles.section}>
-    <AppText variant="title">{title}</AppText>
+    <AppText variant="title" style={{ flex: 1 }}>
+      {title}
+    </AppText>
     {action ? (
-      <PressableScale onPress={onAction} hitSlop={layout.hitSlop}>
-        <AppText variant="label" color="pinkSoft">
+      <PressableScale onPress={onAction} hitSlop={layout.hitSlop} style={{ flexShrink: 0 }}>
+        <AppText variant="label" color="pinkSoft" maxScale={FONT_CAP_TIGHT}>
           {action}
         </AppText>
       </PressableScale>
@@ -209,7 +213,7 @@ export const Badge = ({
   const text = (
     <View style={styles.badgeRow}>
       {icon ? <Icon name={icon} size={10} color={ink} strokeWidth={2.4} /> : null}
-      <AppText variant="micro" style={{ color: ink, letterSpacing: 0.6 }}>
+      <AppText variant="micro" numberOfLines={1} maxScale={1.1} style={{ color: ink, letterSpacing: 0.6, flexShrink: 1 }}>
         {label}
       </AppText>
     </View>
@@ -240,14 +244,16 @@ export const Avatar = ({ text, size = 42, ring = false }: { text: string; size?:
   ring ? (
     <GradientFill style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>
       <View style={{ width: size - 8, height: size - 8, borderRadius: (size - 8) / 2, backgroundColor: '#1C1828', alignItems: 'center', justifyContent: 'center' }}>
-        <AppText variant="h2" style={{ fontSize: size * 0.32 }}>
+        <AppText variant="h2" maxScale={1} style={{ fontSize: size * 0.32 }}>
           {text}
         </AppText>
       </View>
     </GradientFill>
   ) : (
     <GradientFill style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>
-      <AppText variant="title">{text}</AppText>
+      <AppText variant="title" maxScale={1}>
+        {text}
+      </AppText>
     </GradientFill>
   );
 
@@ -259,18 +265,18 @@ export const Pad = ({ children, style }: { children: React.ReactNode; style?: St
 const styles = StyleSheet.create({
   chip: { borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 8 },
   chipIdle: { backgroundColor: colors.glassSoft, borderWidth: 1, borderColor: colors.border },
-  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   count: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
   segment: { flexDirection: 'row', padding: 4, borderRadius: 14, backgroundColor: colors.glassSoft, borderWidth: 1, borderColor: colors.border },
   segItem: { borderRadius: 11, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
-  segInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  segCount: { minWidth: 20, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  segInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, maxWidth: '100%', paddingHorizontal: 6 },
+  segCount: { flexShrink: 0, minWidth: 20, minHeight: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   segmentSm: { padding: 3, borderRadius: radius.pill },
   segItemSm: { paddingVertical: 7, borderRadius: radius.pill },
   iconBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.border },
-  section: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: screenPadding },
-  badge: { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 3, alignSelf: 'flex-start', overflow: 'hidden' },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  section: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: screenPadding },
+  badge: { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 3, alignSelf: 'flex-start', overflow: 'hidden', maxWidth: '100%' },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
   toggle: { width: 44, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.15)', padding: 3, overflow: 'hidden' },
   knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.text },
 });

@@ -12,15 +12,13 @@ import {
   Icon,
   Input,
   LanguageChoice,
-  LogoMark,
+  BrandLockup,
   Lottie,
   PressableScale,
   Screen,
   showAlert,
-  STICKY_FOOTER_SPACE,
   StickyFooter,
 } from '@/components';
-import { brand } from '@/config/brand';
 import { useAppLanguage, useT } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { colors, enterUp, fonts, spacing, stagger } from '@/theme';
@@ -94,7 +92,6 @@ export default function Onboarding() {
     <Screen
       glow="default"
       scrollRef={scrollRef}
-      bottomInset={STICKY_FOOTER_SPACE + (missing ? 26 : 0)}
       contentStyle={styles.content}
       background={
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.scene]}>
@@ -106,7 +103,7 @@ export default function Onboarding() {
           {missing ? (
             <Animated.View key={missing} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={styles.hint}>
               <Icon name="info" size={13} color={colors.muted} />
-              <AppText variant="caption" color="muted" accessibilityLiveRegion="polite">
+              <AppText variant="caption" color="muted" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
                 {to.toContinue(missing)}
               </AppText>
             </Animated.View>
@@ -123,14 +120,9 @@ export default function Onboarding() {
       }
     >
       <Animated.View entering={enterUp(stagger(0))} style={styles.top}>
-        <View style={styles.brand}>
-          <LogoMark size={30} />
-          <AppText variant="title" style={{ fontFamily: fonts.bold }}>
-            {brand.name}
-          </AppText>
-        </View>
-        <PressableScale onPress={logOut} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${to.notYou} ${to.logOut}`}>
-          <AppText variant="caption" color="muted">
+        <BrandLockup size={30} style={styles.brand} />
+        <PressableScale onPress={logOut} hitSlop={10} style={{ flexShrink: 1 }} accessibilityRole="button" accessibilityLabel={`${to.notYou} ${to.logOut}`}>
+          <AppText variant="caption" color="muted" align="right">
             {to.notYou}{' '}
             <AppText variant="caption" style={{ color: colors.pinkSoft, fontFamily: fonts.semibold }}>
               {to.logOut}
@@ -141,7 +133,7 @@ export default function Onboarding() {
 
       <Animated.View entering={enterUp(stagger(1))} style={styles.head}>
         {/* Greets the name live as it is typed. */}
-        <AppText style={styles.headline} accessibilityRole="header">
+        <AppText style={styles.headline} maxScale={1.15} accessibilityRole="header">
           {first ? to.hello(first) : to.helloEmpty}
         </AppText>
         <AppText variant="bodySm" color="muted" style={{ fontSize: 14, lineHeight: 21 }}>
@@ -202,12 +194,12 @@ export default function Onboarding() {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.xl, gap: spacing.lg },
   scene: { opacity: 0.55 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginBottom: spacing.sm },
+  brand: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   head: { gap: spacing.sm, marginTop: spacing.lg },
   headline: { fontFamily: fonts.displayHeavy, fontSize: 32, lineHeight: 38, letterSpacing: 0 },
   card: { gap: spacing.lg },
   // The card that just appeared: a soft pink edge (Desigma 01c).
   newCard: { borderColor: 'rgba(255,77,141,0.35)' },
-  hint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  hint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: spacing.sm },
 });

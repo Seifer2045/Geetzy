@@ -11,3 +11,34 @@ node_modules/
 .claude/settings.local.json
 .DS_Store
 Thumbs.db
+
+# Promo video: big media files (scripts + script.md stay)
+marketing/promo-v1/audio/
+marketing/promo-v1/scenes/
+marketing/promo-v1/final/
+marketing/promo-v1/frames/
+marketing/promo-v1/edit/
+# Promo v2 media
+marketing/promo-v2/audio/
+marketing/promo-v2/assets/
+marketing/promo-v2/device/
+marketing/promo-v2/frames/
+marketing/promo-v2/edit/
+marketing/promo-v2/final/
+marketing/promo-v3/audio/
+marketing/promo-v3/assets/
+marketing/promo-v3/frames/
+marketing/promo-v3/edit/
+marketing/promo-v3/final/
+marketing/promo-v4/audio/
+marketing/promo-v4/assets/
+marketing/promo-v4/device/
+marketing/promo-v4/frames/
+marketing/promo-v4/edit/
+marketing/promo-v4/final/
+marketing/promo-v5/audio/
+marketing/promo-v5/assets/
+marketing/promo-v5/device/
+marketing/promo-v5/frames/
+marketing/promo-v5/edit/
+marketing/promo-v5/final/

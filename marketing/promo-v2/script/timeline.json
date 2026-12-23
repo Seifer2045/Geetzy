@@ -1,0 +1,15 @@
+{
+ "duration": 55.0,
+ "music_trim_start": 0.0,
+ "scenes": [
+  {"id": "S1", "name": "Gifting problem", "start": 0.0, "end": 10.2, "vo_at": 0.15},
+  {"id": "S2", "name": "Solution", "start": 10.2, "end": 16.0, "vo_at": 10.35},
+  {"id": "S3", "name": "Brand reveal", "start": 16.0, "end": 18.6, "vo_at": 16.4},
+  {"id": "S4", "name": "Template + photos", "start": 18.6, "end": 25.6, "vo_at": 18.8},
+  {"id": "S5", "name": "Music choice", "start": 25.6, "end": 34.0, "vo_at": 25.8},
+  {"id": "S6", "name": "Comes to life", "start": 34.0, "end": 41.4, "vo_at": 34.2},
+  {"id": "S7", "name": "Every occasion", "start": 41.4, "end": 46.8, "vo_at": 41.6},
+  {"id": "S8", "name": "Preview + share", "start": 46.8, "end": 50.6, "vo_at": 47.0},
+  {"id": "S9", "name": "End card", "start": 50.6, "end": 55.0, "vo_at": 51.0}
+ ]
+}

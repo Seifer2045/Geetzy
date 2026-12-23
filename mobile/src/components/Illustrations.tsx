@@ -10,24 +10,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
-/** Brand logo mark: gradient tile, music note, gold sparkle. */
-export const LogoMark = ({ size = 96 }: { size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 96 96">
-    <Defs>
-      <LinearGradient id="lg" x1="0" y1="0" x2="96" y2="96" gradientUnits="userSpaceOnUse">
-        <Stop offset="0" stopColor="#FF4D8D" />
-        <Stop offset="0.55" stopColor="#C04CF0" />
-        <Stop offset="1" stopColor="#7C5CFF" />
-      </LinearGradient>
-    </Defs>
-    <Rect width="96" height="96" rx="28" fill="url(#lg)" />
-    <Path d="M40 64V32l26-6v30" stroke="#FFFFFF" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    <Circle cx="33" cy="64" r="8" fill="#FFFFFF" />
-    <Circle cx="59" cy="56" r="8" fill="#FFFFFF" />
-    <Path d="M72 13l2.5 6.5L81 22l-6.5 2.5L72 31l-2.5-6.5L63 22l6.5-2.5z" fill="#FFD27A" />
-  </Svg>
-);
-
 /** Gentle floating loop (respects Reduce motion). */
 const useFloat = (distance = 6, duration = 1800) => {
   const reduce = useReducedMotion();

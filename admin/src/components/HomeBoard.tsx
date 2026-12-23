@@ -148,7 +148,7 @@ function HomeRow({
             <option key={g.id} value={g.id}>{g.emoji ? `${g.emoji} ` : ''}{g.name}{g.is_active ? '' : ' (hidden)'}</option>
           ))}
         </select>
-        <button type="button" onClick={onRemove} disabled={busy} className="btn-glass px-2.5 py-1.5 text-xs" aria-label={`Remove ${t.name} from Home`}>
+        <button type="button" onClick={() => { if (window.confirm(`Remove ${t.name} from the app Home screen?`)) onRemove(); }} disabled={busy} className="btn-glass px-2.5 py-1.5 text-xs" aria-label={`Remove ${t.name} from Home`}>
           Remove
         </button>
       </div>

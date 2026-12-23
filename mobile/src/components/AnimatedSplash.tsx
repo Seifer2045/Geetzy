@@ -7,8 +7,6 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withDelay,
-  withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { brand } from '@/config/brand';
@@ -17,97 +15,73 @@ import { colors, fonts } from '@/theme';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
 import { GlowBackground } from './GlowBackground';
-import { LogoMark } from './Illustrations';
-import { GradientFill } from './primitives';
+import { GWaveFigure, useGWave } from './brand/GWave';
+import { Wordmark } from './brand/Wordmark';
 
 const out = Easing.out(Easing.cubic);
 const inOut = Easing.inOut(Easing.cubic);
 
-/** One bar of the sound wave: staggered bounce, then settles. */
-const Bar = ({ index, height }: { index: number; height: number }) => {
-  const s = useSharedValue(0.3);
-  useEffect(() => {
-    const start = 1250 + index * 80;
-    s.value = withDelay(
-      start,
-      withRepeat(withSequence(withTiming(1.15, { duration: 250, easing: out }), withTiming(0.5, { duration: 250, easing: inOut })), 3, true),
-    );
-  }, [index, s]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scaleY: s.value }] }));
-  return (
-    <Animated.View style={[{ height, width: 6, borderRadius: 3, overflow: 'hidden' }, style]}>
-      <GradientFill style={StyleSheet.absoluteFill} />
-    </Animated.View>
-  );
+/** Size of the G on the splash (px). */
+const MARK = 132;
+
+type Props = {
+  onDone: () => void;
+  /** First layout: the root layout hides the native splash here, so the hand-over has no flash. */
+  onReady?: () => void;
 };
 
 /**
- * Animated splash — same timeline as the Figma motion (2.8s):
- * glows bloom → logo pops in with a twist → wordmark & tagline rise → sound bars bounce → fade out.
+ * Splash = the Desigma storyboard "06 · Motion — splash reveal" (the native splash before it is plain #0A0A0F):
+ * 0 ms glow fades in → 200 ms the ring draws itself and its bar closes the G → 850 ms bars pop (1.3×) →
+ * 1200 ms spark pings → 1300 ms "geetzy" rises → 1500 ms tagline → 1630 ms one equaliser beat → 2500 ms fade out.
  */
-export const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
+export const AnimatedSplash = ({ onDone, onReady }: Props) => {
   const t = useT();
   const reduce = useReducedMotion();
+  const mark = useGWave('reveal', reduce, 200);
   const glow = useSharedValue(0);
-  const logoP = useSharedValue(0);
-  const logoScale = useSharedValue(0.3);
   const word = useSharedValue(0);
   const tag = useSharedValue(0);
-  const wave = useSharedValue(0);
   const foot = useSharedValue(0);
   const exit = useSharedValue(1);
 
   useEffect(() => {
     if (reduce) {
-      glow.value = logoP.value = word.value = tag.value = wave.value = foot.value = 1;
-      logoScale.value = 1;
+      glow.value = word.value = tag.value = foot.value = 1;
       exit.value = withDelay(700, withTiming(0, { duration: 250 }, (f) => f && runOnJS(onDone)()));
       return;
     }
-    glow.value = withTiming(1, { duration: 1000, easing: out });
-    logoP.value = withDelay(150, withTiming(1, { duration: 600, easing: out }));
-    logoScale.value = withDelay(150, withSequence(withTiming(1.12, { duration: 500, easing: out }), withTiming(1, { duration: 250, easing: inOut })));
-    word.value = withDelay(750, withTiming(1, { duration: 400, easing: out }));
-    tag.value = withDelay(1000, withTiming(1, { duration: 400, easing: out }));
-    wave.value = withDelay(1150, withTiming(1, { duration: 250 }));
-    foot.value = withDelay(1400, withTiming(1, { duration: 400 }));
+    glow.value = withTiming(1, { duration: 900, easing: out });
+    word.value = withDelay(1300, withTiming(1, { duration: 420, easing: out }));
+    tag.value = withDelay(1500, withTiming(1, { duration: 400, easing: out }));
+    foot.value = withDelay(1600, withTiming(1, { duration: 400 }));
     exit.value = withDelay(2500, withTiming(0, { duration: 300, easing: inOut }, (f) => f && runOnJS(onDone)()));
-  }, [reduce, glow, logoP, logoScale, word, tag, wave, foot, exit, onDone]);
+  }, [reduce, glow, word, tag, foot, exit, onDone]);
 
   const rootStyle = useAnimatedStyle(() => ({ opacity: exit.value }));
-  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.value, transform: [{ scale: 0.4 + 0.6 * glow.value }] }));
-  const logoStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, logoP.value * 2),
-    transform: [{ scale: logoScale.value }, { rotate: `${25 * (1 - logoP.value)}deg` }],
-  }));
+  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.value, transform: [{ scale: 0.5 + 0.5 * glow.value }] }));
   const wordStyle = useAnimatedStyle(() => ({ opacity: word.value, transform: [{ translateY: 18 * (1 - word.value) }] }));
   const tagStyle = useAnimatedStyle(() => ({ opacity: tag.value, transform: [{ translateY: 12 * (1 - tag.value) }] }));
-  const waveStyle = useAnimatedStyle(() => ({ opacity: wave.value }));
   const footStyle = useAnimatedStyle(() => ({ opacity: foot.value }));
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, styles.root, rootStyle]} accessibilityLabel={t.components.splash.loading(brand.name)}>
+    <Animated.View
+      onLayout={onReady}
+      style={[StyleSheet.absoluteFill, styles.root, rootStyle]}
+      accessibilityLabel={t.components.splash.loading(brand.name)}
+    >
       <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
         <GlowBackground variant="center" />
       </Animated.View>
       <View style={styles.center}>
-        <Animated.View style={logoStyle}>
-          <LogoMark size={96} />
-        </Animated.View>
-        <Animated.View style={[{ marginTop: 22 }, wordStyle]}>
-          <AppText variant="display" style={{ fontSize: 40, lineHeight: 46, letterSpacing: -1.2 }}>
-            {brand.name}
-          </AppText>
+        <GWaveFigure size={MARK} values={mark} />
+        <Animated.View style={[styles.word, wordStyle]}>
+          <Wordmark size={46} />
         </Animated.View>
         <Animated.View style={tagStyle}>
           <AppText variant="bodySm" color="muted" style={{ fontFamily: fonts.medium, fontSize: 14 }}>
             {t.components.splash.tagline}
           </AppText>
-        </Animated.View>
-        <Animated.View style={[styles.wave, waveStyle]}>
-          {[14, 24, 28, 20, 12].map((h, i) => (
-            <Bar key={i} index={i} height={h} />
-          ))}
         </Animated.View>
       </View>
       <Animated.View style={[styles.footer, footStyle]}>
@@ -128,7 +102,7 @@ export const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
 const styles = StyleSheet.create({
   root: { backgroundColor: colors.bg, zIndex: 100 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  wave: { flexDirection: 'row', alignItems: 'center', gap: 13, height: 28, marginTop: 24 },
+  word: { marginTop: 26, marginBottom: 2 },
   footer: { position: 'absolute', bottom: 48, alignSelf: 'center' },
   footerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

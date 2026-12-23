@@ -13,16 +13,19 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
 
   const supabase = await sessionClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.toLowerCase(), password });
+  // One message for every failure: it must not tell a stranger whether the email exists or the password was right.
+  const failed = { error: 'Wrong email or password, or this account has no admin access.' };
   if (error || !data.user) {
-    // Lengths only (never the password) so a stray space or autofill can be spotted in the logs.
+    // Details stay in the server log (lengths only, never the password) so a stray space or autofill can be spotted.
     console.error('admin login failed', { status: error?.status, code: error?.code, message: error?.message, emailLen: email.length, passwordLen: password.length });
-    return { error: `Sign-in failed: ${error?.message ?? 'unknown error'}${error?.code ? ` (${error.code})` : ''}. Typed: email ${email.length} chars, password ${password.length} chars.` };
+    return failed;
   }
 
   const { data: admin } = await db().from('admins').select('role').eq('user_id', data.user.id).maybeSingle();
   if (!admin) {
     await supabase.auth.signOut();
-    return { error: 'This account is not an admin.' };
+    console.error('admin login refused: not in admins', { userId: data.user.id });
+    return failed;
   }
   redirect('/');
 }

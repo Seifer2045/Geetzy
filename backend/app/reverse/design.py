@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..providers import claude, elevenlabs
-from ..video import fonts
+from ..video import fonts, overlays
 from ..video import shotstack_template as st
 from ..video.shotstack import CANVAS, EFFECTS, TRANSITIONS, box, text_clip
 
@@ -41,11 +41,17 @@ SYSTEM = f"""You are a senior motion designer who REVERSE ENGINEERS short vertic
 them as reusable gift templates for the Geetzy app. A user later adds their own photos and the name of the person the gift is for,
 and an AI song is generated for each gift. You rebuild the reference as faithfully as the format allows.
 
-You get MEASUREMENTS (from OpenCV, already converted to our canvas: 1080 x 1920 px, times in seconds) and PICTURES (contact
-sheets: one row per measured shot with its first / middle / last frame and the frames where something entered ("pop"); a
-close-up of the text overlay; "frame_shotN.jpg" = a full 540 x 960 frame of shot N, half the canvas size). Trust the measurements for numbers (timings, fade lengths, boxes) and the
-pictures for what things ARE (photos, text, fonts, colours, shapes, layouts). EVERY box is [left, top, width, height] in canvas
-pixels of 1080 x 1920; never use any other size for the canvas.
+You get MEASUREMENTS (from OpenCV, already converted to our canvas: 1080 x 1920 px, times in seconds) and PICTURES:
+- "timeline_N.jpg": THE WHOLE VIDEO ON A FIXED TIME GRID (a small frame every ~0.15 s, its time printed on it, read left to
+  right, top to bottom, sheet 1 then 2 then 3). This is where you SEE THE MOTION: the order things arrive, where each one lands,
+  how it comes in (pops, fades, grows, slides in from an edge, wipes) and when it leaves. Read it first and completely.
+- "sheet_N.jpg": one row per measured shot (first / middle / last frame and the frames where something entered, "pop").
+- "frame_shotN.jpg": a full 540 x 960 frame of shot N (half the canvas size: double what you measure on it);
+  "overlay_closeup.jpg": the text overlay close up, for fonts.
+Use the measurements for numbers (timings, fade lengths, boxes) and the pictures for what things ARE (photos, text, fonts,
+colours, shapes, layouts) and how they move. Measurements can be wrong: a box that covers several photos, or a "pop" the
+pictures do not show, follows the pictures. EVERY box is [left, top, width, height] in canvas pixels of 1080 x 1920; never use
+any other size for the canvas.
 What is measured per shot: "enter" / "exit" (cut, from_black / to_black with fade lengths, gradual), "motion" (zoom / pan of
 the picture), "pops" (something appeared in ONE frame: box + time) and "reveals" (something faded / slid / grew into a box
 and stayed: "t_in_shot" = it starts coming in, "settled_in_shot" = it is fully there, "before": "empty" = the box was an
@@ -59,7 +65,9 @@ photo appears, "fade" = it fades in, "mono": true = the tiles are black & white;
 on from the shot before, e.g. turning to colour; see rule 3a), "texts" (the text lines over a photo wall: "box" = the ink of
 one line and its "color"; copy box, size (TEXT SIZE rule) and colour exactly, one text clip per line). Top level: "overlays" = text / graphics that stay unchanged while the pictures under them change, with
 "from_shot" / "to_shot", "start" / "end", "whole_video" and, for a small graphic (a heart, a star), "sticker" = an https link to
-that graphic cut out of the reference as a transparent PNG (rule 7a); "usable_duration" = how long the template must be.
+that graphic cut out of the reference as a transparent PNG (rule 7a); "usable_duration" = how long the template must be;
+"beat_flashes" = bursts of light on the beat (time, length, colour, side): they are already taken out of the shots and pops, and
+WE add them back as light leaks, so never draw them yourself and never read a flash frame as part of the design.
 
 Reply with ONE JSON object only (no prose, no code fences) with exactly these keys:
 {{
@@ -82,8 +90,24 @@ Reply with ONE JSON object only (no prose, no code fences) with exactly these ke
   }},
   "persistent_clips": [ text / shape / html clips that stay on screen, unchanged, for the WHOLE video (e.g. a title). Give them
                         "start" (when they first appear) and NO "length": we make them last until the end ],
+  "effects": [ film strips, photo frames and light leaks from the EFFECTS LIBRARY below ([] when none) ],
   "template": {{ the Shotstack Edit JSON: {{"timeline": {{"background": "#000000", "fonts": [...], "tracks": [...]}}}} }}
 }}
+
+EFFECTS LIBRARY (ready-made graphics; we draw them and place the user photos in their windows, you only say where and when):
+- {{"fx": "film_strip", "box": [left, top, width, height], "start": s, "length": s, "in": transition, "photos": [{{"photo": N,
+  "start": s, "in": transition}}, ...]}} = a black film strip (sprocket holes above and below) with 4 photo windows side by
+  side, 3 : 1 (full width = height 360). Photos fill the windows left to right at their own "start" (up to 4); a window
+  without a photo stays see-through, showing what is under the strip. Use it for film strips, negatives, "camera roll" reels.
+- {{"fx": "heart_frame", "photo": N, "box": [l, t, w, w], "start": s, "length": s, "in": transition}} = a torn white paper
+  patch with a red heart cut out; the photo shows through the heart. Square. Use it for heart-shaped photo frames.
+- {{"fx": "polaroid", "photo": N, "box": [l, t, w, w * 1.2], "start": s, "length": s, "in": transition}} = a white polaroid
+  frame around the photo (thicker bottom edge). Use it for polaroids and white-bordered prints.
+- {{"fx": "light_leak", "start": s, "length": s, "side": "left" | "right" | "top" | "bottom" | "all", "color": "warm" | "gold"
+  | "pink" | "white" | "purple" | "blue", "opacity": 0.2-1}} = a soft glow of light over everything (light leaks, film burns,
+  bokeh washes, a coloured glitch flash). Not for the measured beat_flashes (we add those).
+"in" / "out" are transition names from the list below (pop-in = "zoom", soft = "fade", from an edge = "slide..."). A frame and
+its photo move together. Do NOT also write these graphics or their photos in the template.
 
 THE FORMAT (Shotstack Edit API):
 - The timeline has "tracks"; each track is {{"clips": [...]}}. The FIRST track is drawn ON TOP of the later ones: put texts first, then
@@ -144,16 +168,21 @@ pop frames, together with the measurements). Name what the editor did, then use 
 - Transitions between shots: hard cut -> none; cross-dissolve (both pictures half visible) -> "fade" in on the new shot; dip to
   black / white -> rules 4 and 4b; whip pan or push (the new picture shoves the old one out, motion blur) -> "slideLeftFast" (or the
   direction it moves) or "carouselLeft"; wipe (a hard edge sweeps across) -> "wipeLeft" / "wipeRight"; zoom-through -> "zoom";
-  cards dealt or shuffled in -> a "shuffle..." transition. Glitch, RGB split, film burn and light-leak transitions cannot be drawn:
-  use "fadeFast" plus a short full-screen flash shape in their main colour (rule 4b) and name them in breakdown.left_out.
+  cards dealt or shuffled in -> a "shuffle..." transition. Light leaks and film burns -> a "light_leak" effect. Glitch / RGB
+  split -> a 0.2-0.3 s "light_leak" ("side": "all", in its main colour) over the change, and name the glitch in breakdown.left_out.
+- Pieces sliding in: a photo band that comes in from the left edge and stops -> "transition": {{"in": "slideRight"}} on that
+  boxed photo (from the right edge -> "slideLeft", from the top -> "slideDown", from the bottom -> "slideUp"). A measured run of
+  "pops" whose box grows from one edge frame by frame (e.g. [0, y, 300, h], [0, y, 600, h], ... [0, y, 1080, h]) IS such a slide:
+  one photo with the final box, sliding in from that edge, starting at the first of those pops.
 - Text animation: typewriter / letters appearing one by one -> "in": "reveal" ("revealSlow" for a long line); a title rising or
   sliding in -> "in": "slideUp" (or the direction it comes from); pop / bounce / scale-in -> "in": "zoom"; a soft appearance ->
   "fade". Word-by-word kinetic text (each word lands on a beat) -> one text clip per word or short phrase, each at its own time and
   place, all staying until the line ends. Text leaving -> the matching "out". Blinking / flicker -> two or three short clips of
   the same text with gaps. A word on a band, pill or sticker -> a shape (rectangle with "cornerRadius") under the text. Outlined
   or glowing letters -> a second copy of the same text one track below it, in the glow colour with opacity 0.4-0.6.
-- Graphics: frames, borders, polaroids, film strips -> shapes under the photos; light leaks, bokeh, glow, sparkles -> soft circles
-  or rectangles with low opacity (0.15-0.35) above the photos; vignette -> dark rectangles with opacity along the edges; split
+- Graphics: film strips, heart frames, polaroids -> the EFFECTS LIBRARY; other plain borders and frames -> shapes under the
+  photos; light leaks, bokeh, glow -> "light_leak" effects; sparkles -> small soft circles with low opacity (0.15-0.35) above
+  the photos; vignette -> dark rectangles with opacity along the edges; split
   screen / picture-in-picture -> boxed photos. Colour grade on photos: black & white -> "filter": "greyscale", punchy colours ->
   "boost", faded / vintage -> "muted", darker -> "darken", brighter -> "lighten", dreamy soft focus -> "blur".
 - Rhythm: these edits land on the beat. With a measured tempo, one beat = 60 / BPM seconds: timings you cannot measure (word pops,
@@ -161,8 +190,12 @@ pop frames, together with the measurements). Name what the editor did, then use 
   "...Fast" variants snappy beat cuts (under 0.4 s).
 - Depth: what is in front in the picture is on an earlier track (texts and stickers, then decorations, then photos, then
   backgrounds).
-- Work shot by shot before writing: for each shot decide what is on screen, how each part enters, moves and leaves, and which
-  clip, track and transition makes it. Then write the JSON.
+- HOW TO WORK (in your thinking, before writing JSON): 1) go through the timeline sheets frame by frame and list EVERY element
+  (each photo, band, strip, frame, sticker, text) with the time it starts to enter, how it enters, its final box and when it
+  leaves or gets covered; a busy reel easily has 30-50 elements, and leaving them out is the most common failure. 2) Group them
+  into scenes (what stays on screen together). 3) Match each one to a clip, a track (what is in front) and a transition, using
+  the measured boxes and times where they agree with the pictures. Then write the JSON. Keep every element of the reference;
+  never replace a scene with one simple full-screen photo.
 
 HOW TO REBUILD (most important rules first):
 1. Lay the measured shots one after another in time, "start" = measured start, "length" = measured duration. Leave out a shot that is a
@@ -184,6 +217,11 @@ HOW TO REBUILD (most important rules first):
    ...) when the pop frames show it sliding. A slot that is ALREADY filled in the shot's first frame (no pop or reveal for it) is
    in the layout too: add it at the shot start, same size as its neighbours and in line with them (e.g. a strip of 4 equal slots
    where 3 were measured). The paper / frame / border around the slots is shape clips (colour + opacity) under the photos.
+3b. A COLLAGE BUILT PHOTO BY PHOTO on an empty (black) screen, the pieces landing every few beats in an uneven masonry layout
+   with thin dark gaps: one boxed photo per piece, in the order and at the times the timeline sheets and the shot's reveals show
+   ("before": "empty" reveals ARE these pieces; their boxes are where each piece lands), each staying until the scene changes
+   or something covers it. Pieces often pop or scale in ("in": "zoom") or fade quickly ("fadeFast"). Count them: a full
+   collage usually has 12-20 pieces; photo numbers repeat after {st.MAX_PHOTO_NUMBER}.
 3a. A shot with a measured "grid" is a PHOTO WALL: one boxed user photo per cell (box = the cell's box, "fit": "cover",
    "start" = shot start + the cell's t_in_shot, "length" until the shot ends, "transition": {{"in": "fade"}} when "fade"),
    cells numbered in reading order with photos 1, 2, 3 ... (reuse numbers when there are more cells than photos), and
@@ -203,6 +241,9 @@ HOW TO REBUILD (most important rules first):
 6. Text: copy the words, but personalise: the person's name becomes "{{{{name}}}}" (e.g. "Happy Birthday Priya" -> "Happy Birthday" +
    a "{{{{name}}}}" line). Only a real first name is replaced; words like "My Girl", "Bestie", "Mom", "Jaan" stay as they are, and you
    ADD a "{{{{name}}}}" line under the main greeting in a matching (script or italic) font. Same when there is no name at all.
+   A reference with NO text at all stays without captions (do not invent any): add only ONE "{{{{name}}}}" line over the last
+   2-3 s of the final scene (a script font such as Great Vibes, about 140 px, white, "in": "fade", in the lower third where it
+   does not cover faces or the frames). Never keep a name label on screen for the whole video.
    Stylised titles stack words in odd places (a big word on top, a small one under it): write them in the order a person reads
    the sentence ("Happiest Birthday My Girl", not "Birthday Happiest MY Girl"); one text clip per line or style, placed where each
    part is. "From Rahul" -> "From {{{{sender}}}}". Use the measured boxes for position and size (see TEXT SIZE). Pick the closest font from the list above.
@@ -236,7 +277,9 @@ FORMAT RULES (a checker rejects anything else):
 - Asset types: image, text, shape, html, audio (and video / luma only with an existing https link). No Shotstack merge fields.
   The ONLY placeholders are {{{{photo_N}}}}, {{{{name}}}}, {{{{sender}}}}, {{{{fun_fact}}}}, {{{{occasion}}}}, {{{{birth_day}}}}, {{{{birth_month}}}},
   {{{{birth_date}}}}, {{{{date_year}}}}, {{{{audio}}}}, {{{{background}}}}, written exactly like that.
-- The template MUST show "{{{{name}}}}" in at least one text clip (it is a gift for that person).
+- The template MUST show "{{{{name}}}}" in at least one text clip (it is a gift for that person; see rule 6 for where).
+- Images with an https link are only the overlay "sticker" links from the measurements; the effects library graphics go in
+  "effects", never as links you write yourself.
 - Text max {st.MAX_TEXT} characters; html no <script>, no url(…). Never invent web links; never use http://.
 """
 
@@ -472,9 +515,13 @@ def has_name(movie: Any) -> bool:
     return "{{name}}" in json.dumps(movie).replace(" ", "")
 
 
-def add_name_line(movie: dict[str, Any]) -> bool:
+NAME_FINALE_SEC = 3.0   # a reference without any text: the name appears over (at most) the last 3 s, not the whole video
+
+
+def add_name_line(movie: dict[str, Any], *, last_shot_start: float | None = None) -> bool:
     """Claude forgot the person's name on screen: copy the main greeting (biggest text, longest on screen) as a "{{name}}" line
     right under it, same font, colour, timing and animation, a little smaller. Above it when the greeting sits at the bottom.
+    With no text at all, the name fades in over the final shot only (a label on every frame looked cheap, 2026-12-07).
     Returns True when a line was added."""
     tl = movie.get("timeline")
     tracks = tl.get("tracks") if isinstance(tl, dict) else None
@@ -484,10 +531,13 @@ def add_name_line(movie: dict[str, Any]) -> bool:
                  if isinstance(c, dict) and isinstance(c.get("asset"), dict) and c["asset"].get("type") in ("text", "title", "html")]
     # a date ("1" / "December" on a call screen) is never the greeting the name belongs to
     texts = [c for c in all_texts if not any(m in json.dumps(c["asset"]) for m in st.BIRTH_MARKERS)]
-    if not texts:  # nothing to copy the look from: a plain bold line in the lower third for the whole video
+    if not texts:  # nothing to copy the look from: a script name in the lower third over the final shot
         end = st.timeline_length(movie) or 15.0
-        tracks.insert(0, {"clips": [text_clip("{{name}}", start=0, length=end, top=1450, height=200, size=96,
-                                               font="Montserrat ExtraBold", transition={"in": "fade"})]})
+        start = max(0.0, end - NAME_FINALE_SEC)
+        if last_shot_start is not None and 0 <= last_shot_start < end - 0.8:
+            start = max(start, last_shot_start + 0.3)
+        tracks.insert(0, {"clips": [text_clip("{{name}}", start=round(start, 3), length=round(end - start, 3), top=1430,
+                                               height=240, size=150, font="Great Vibes", transition={"in": "fade"})]})
         return True
     main = max(texts, key=lambda c: (_text_size(c["asset"]), float(c["length"]) if _num(c.get("length")) else 0.0))
     clip = copy.deepcopy(main)
@@ -783,6 +833,133 @@ def add_stickers(movie: dict[str, Any], measurements: dict[str, Any]) -> int:
     return added
 
 
+# ───────────────────────────────────────────────────────────── effects (overlay graphics) Claude asks for by name
+FX_FRAMES = ("film_strip", "heart_frame", "polaroid")
+MAX_EFFECTS = 30
+
+
+def _first_picture_track(tracks: list) -> int:
+    """Index of the first track with anything but text on it: frames go there, so texts stay on top of them."""
+    for i, tr in enumerate(tracks):
+        if isinstance(tr, dict) and any(isinstance(c, dict) and (c.get("asset") or {}).get("type") not in ("text", "title", "html")
+                                        for c in tr.get("clips") or []):
+            return i
+    return len(tracks)
+
+
+def _transition(fx: dict[str, Any], default: str | None) -> dict[str, str] | None:
+    out = {k: fx[k] for k in ("in", "out") if isinstance(fx.get(k), str) and fx[k] in TRANSITIONS and fx[k] != "none"}
+    if "in" not in out and default and "in" not in fx:
+        out["in"] = default
+    return out or None
+
+
+def _photo_no(v: Any) -> int | None:
+    n = int(v) if _num(v) else int(m.group(1)) if isinstance(v, str) and (m := re.search(r"(\d+)", v)) else None
+    return n if n and 1 <= n <= st.MAX_PHOTO_NUMBER else None
+
+
+def expand_effects(movie: dict[str, Any], effects: Any, *, end: float | None = None) -> int:
+    """Claude's "effects" list -> clips. Frames ("film_strip", "heart_frame", "polaroid"): the graphic on one track and the
+    user photo(s) boxed EXACTLY in its window(s) on the tracks under it, so the photo shows only through the window.
+    "light_leak": a full-screen soft glow over everything. Returns how many effects were added."""
+    tracks = (movie.get("timeline") or {}).get("tracks")
+    if not isinstance(tracks, list) or not isinstance(effects, list):
+        return 0
+    end = end or st.timeline_length(movie) or 15.0
+    added = 0
+    for fx in effects[:MAX_EFFECTS]:
+        if not isinstance(fx, dict) or not _num(fx.get("start")):
+            continue
+        kind = str(fx.get("fx") or fx.get("type") or "")
+        s0 = round(max(0.0, min(float(fx["start"]), end - 0.1)), 3)
+        length = round(max(0.1, min(float(fx["length"]) if _num(fx.get("length")) else end - s0, end - s0)), 3)
+        if kind == "light_leak":
+            side = fx.get("side") if fx.get("side") in overlays.LEAK_SIDES else "all"
+            colour = fx["color"] if fx.get("color") in overlays.LEAK_COLOURS else overlays.nearest_colour(fx.get("color"))
+            clip: dict[str, Any] = {
+                "asset": {"type": "image", "src": overlays.url(overlays.name_of("light_leak", side=side, colour=colour))},
+                "start": s0, "length": length, "fit": "cover",
+                "opacity": round(min(1.0, max(0.15, float(fx["opacity"]) if _num(fx.get("opacity")) else 0.7)), 2)}
+            if (tr := _transition(fx, "fade" if length >= 0.8 else None)):
+                clip["transition"] = tr
+            tracks.insert(0, {"clips": [clip]})
+            added += 1
+            continue
+        b = fx.get("box")
+        if kind not in FX_FRAMES or not (isinstance(b, list) and len(b) == 4 and all(_num(v) for v in b) and b[2] > 20):
+            continue
+        spec = overlays.FRAMES[kind]
+        # the graphic keeps its own shape: same width and centre as the box Claude gave, height from the graphic
+        x, y, w = float(b[0]), float(b[1]), float(b[2])
+        h = w / spec["aspect"]
+        y = y + float(b[3]) / 2 - h / 2 if _num(b[3]) and b[3] > 0 else y
+        trans = _transition(fx, "fade")
+        frame = {"asset": {"type": "image", "src": overlays.url(overlays.name_of(kind))}, "start": s0, "length": length,
+                 "fit": "contain", **box(x, y, w, h)}
+        if trans:
+            frame["transition"] = trans
+        windows = spec.get("windows") or [spec["window"]]
+        if kind == "film_strip":
+            wanted = [p for p in fx.get("photos") or [] if isinstance(p, dict)][:len(windows)]
+        else:
+            wanted = [{"photo": fx.get("photo"), "start": s0}]
+        photo_tracks = []
+        for (wx, wy, ww, wh), p in zip(windows, wanted):
+            n = _photo_no(p.get("photo", p.get("n")))
+            if not n:
+                continue
+            p0 = round(min(max(s0, float(p["start"]) if _num(p.get("start")) else s0), s0 + length - 0.1), 3)
+            photo = {"asset": {"type": "image", "src": "{{photo_%d}}" % n}, "start": p0, "length": round(s0 + length - p0, 3),
+                     "fit": "cover", **box(x + wx * w, y + wy * h, ww * w, wh * h)}
+            pt = _transition(p, "fadeFast") if kind == "film_strip" else trans
+            if pt:
+                photo["transition"] = pt
+            photo_tracks.append({"clips": [photo]})
+        at = _first_picture_track(tracks)
+        tracks[at:at] = [{"clips": [frame]}, *photo_tracks]  # the frame first = drawn above its photos
+        added += 1
+    return added
+
+
+def _usable_end(movie: dict[str, Any], measurements: dict[str, Any]) -> float:
+    u = measurements.get("usable_duration")
+    return float(u) if _num(u) and u > 0 else (st.timeline_length(movie) or 15.0)
+
+
+PULSE_MIN_OPACITY, PULSE_MAX_OPACITY = 0.35, 0.85
+
+
+def add_pulses(movie: dict[str, Any], measurements: dict[str, Any]) -> int:
+    """The measured beat flashes (a burst of light on every beat) as short light-leak clips on the top track, in the
+    measured colour, side and strength. Skipped where the design already has a light leak at that time. Returns how many."""
+    tracks = (movie.get("timeline") or {}).get("tracks")
+    flashes = [f for f in measurements.get("beat_flashes") or [] if isinstance(f, dict) and _num(f.get("t"))]
+    if not isinstance(tracks, list) or not flashes:
+        return 0
+    end = st.timeline_length(movie) or 15.0
+    leaks = [_times(c) for tr in tracks if isinstance(tr, dict) for c in tr.get("clips") or []
+             if isinstance(c, dict)
+             and str(overlays.is_overlay_url((c.get("asset") or {}).get("src")) or "").startswith("leak_")]
+    clips: list[dict[str, Any]] = []
+    for f in sorted(flashes, key=lambda f: f["t"]):
+        t0 = max(0.0, float(f["t"]) - 0.03)
+        if t0 >= end - 0.1 or any(a - 0.1 <= t0 <= b for a, b in leaks):
+            continue
+        length = max(0.25, (float(f["length"]) if _num(f.get("length")) else 0.2) + 0.1)
+        if clips and _times(clips[-1])[1] > t0:  # one track: no overlaps
+            clips[-1]["length"] = round(max(0.1, t0 - clips[-1]["start"]), 3)
+        strength = float(f["strength"]) if _num(f.get("strength")) else 0.4
+        name = overlays.name_of("light_leak", side=f.get("side") or "all", colour=overlays.nearest_colour(f.get("color")))
+        clips.append({"asset": {"type": "image", "src": overlays.url(name)}, "start": round(t0, 3),
+                      "length": round(min(length, end - t0), 3), "fit": "cover",
+                      # no fade: a fade takes longer than the flash itself
+                      "opacity": round(min(PULSE_MAX_OPACITY, max(PULSE_MIN_OPACITY, 0.3 + 0.9 * strength)), 2)})
+    if clips:
+        tracks.insert(0, {"clips": clips})
+    return len(clips)
+
+
 def _clip_box(clip: dict[str, Any]) -> tuple[float, float, float, float]:
     """[left, top, width, height] in canvas px of a clip (centre position + offset; no size = the whole canvas)."""
     cw, ch = CANVAS
@@ -1058,11 +1235,19 @@ def gaps(movie: dict[str, Any], measurements: dict[str, Any]) -> list[str]:
                 out.append(f"shot {sh['n']} ({s0:.2f}-{s1:.2f} s): the measured element at box {box_} (colour {b.get('color')}) "
                            f"has nothing on it. Look at frame_shot{sh['n']}.jpg and rebuild it (text, button, icon or pill).")
         texts = [c for c in here if c["asset"].get("type") in ("text", "title", "html")]
-        if not sh.get("layout") and s1 - s0 >= 2.0 and not texts:
-            out.append(f"shot {sh['n']} ({s0:.2f}-{s1:.2f} s) has no text at all. Look at frame_shot{sh['n']}.jpg: copy every text "
-                       "or sticker shown over the photo (repeated words count: add each one where it is, popping in at "
-                       "different times).")
+        # only in a video where text WAS measured somewhere (small texts over a photo are often not measured on their
+        # own): a reference without any text must not be pushed to invent captions (2026-12-07)
+        if not sh.get("layout") and s1 - s0 >= 2.0 and not texts and _video_has_text(measurements):
+            out.append(f"shot {sh['n']} ({s0:.2f}-{s1:.2f} s) has no text at all. Look at frame_shot{sh['n']}.jpg: if it shows "
+                       "text or stickers over the photo, copy every one (repeated words count: add each one where it is, "
+                       "popping in at different times); if it shows none, leave the shot without text.")
     return out[:20]
+
+
+def _video_has_text(measurements: dict[str, Any]) -> bool:
+    shots = [sh for sh in measurements.get("shots") or [] if isinstance(sh, dict)]
+    return any(sh.get("texts") or any(isinstance(b, dict) and "box" in b and "panel" not in b for b in sh.get("layout") or [])
+               for sh in shots) or any(isinstance(o, dict) and not o.get("sticker") for o in measurements.get("overlays") or [])
 
 
 def review_messages(first: list[dict[str, Any]], reply_text: str, missing: list[str]) -> list[dict[str, Any]]:
@@ -1079,10 +1264,14 @@ def build(reply_text: str, *, measurements: dict[str, Any], bpm: float | None) -
     data = parse(reply_text)
     movie = data.get("template")
     walls = stickers = 0
+    effects = pulses = 0
     if isinstance(movie, dict):
         movie = expand_persistent(tidy(movie), data.get("persistent_clips", data.get("persistent_elements")))
-        walls = build_grids(movie, measurements)  # before the form: the photo count follows the template
+        # before the form: the photo count follows the template (frames hold user photos too)
+        effects = expand_effects(movie, data.get("effects"), end=_usable_end(movie, measurements))
+        walls = build_grids(movie, measurements)
         stickers = add_stickers(movie, measurements)
+        pulses = add_pulses(movie, measurements)
     breakdown = data.get("breakdown") if isinstance(data.get("breakdown"), dict) else {}
     form = normalise_form(data.get("form"), measurements=measurements, movie=movie, bpm=bpm)
     if not isinstance(movie, dict):
@@ -1094,6 +1283,10 @@ def build(reply_text: str, *, measurements: dict[str, Any], bpm: float | None) -
         notes.append(f"{walls} photo wall shot(s) were rebuilt tile by tile from the measurements (Claude had not laid them out).")
     if stickers:
         notes.append(f"{stickers} sticker(s) (e.g. a heart) cut out of the reference were added as images.")
+    if effects:
+        notes.append(f"{effects} effect(s) (film strip, photo frames, light leaks) were built from Geetzy's own graphics.")
+    if pulses:
+        notes.append(f"{pulses} measured beat flash(es) were added as short light leaks.")
     if (k := keep_in_shots(movie, measurements)):
         notes.append(f"{k} text/shape clip(s) ran past the end of their shot and were cut at that shot's end.")
     if (k := shapes_under_photos(movie)):
@@ -1114,9 +1307,10 @@ def build(reply_text: str, *, measurements: dict[str, Any], bpm: float | None) -
     dates = replace_dates(movie)  # before the name line: a date is never "the greeting"
     notes += [f"Date found: {d}. It is now the user's own date ({{{{birth_day}}}} / {{{{birth_month}}}} / {{{{date_year}}}}); the app "
               "asks for it. Choose what the date is (birthday, anniversary, special day) in the template form." for d in dates]
-    if not has_name(movie) and add_name_line(movie):
-        notes.append("Claude put no {{name}} text on screen, so a {{name}} line was added near the main greeting in the same "
-                     "font, where it does not cover other text. Move or delete it in the template form if you like.")
+    shots = [sh for sh in measurements.get("shots") or [] if isinstance(sh, dict) and not sh.get("promo") and _num(sh.get("start"))]
+    if not has_name(movie) and add_name_line(movie, last_shot_start=float(shots[-1]["start"]) if shots else None):
+        notes.append("Claude put no {{name}} text on screen, so a {{name}} line was added (near the main greeting, or over "
+                     "the final shot when the video has no text). Move or delete it in the template form if you like.")
     fonts.add_links(movie)  # Claude writes only family names; the checked font files come from our library
     errors = st.validate(movie, photos_min=n, photos_max=n)
     return Design(breakdown=breakdown, form=form, movie=movie, errors=errors)

@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated from 'react-native-reanimated';
 import { useTemplates } from '@/api/hooks';
 import type { Template } from '@/api/types';
-import { AppText, Chip, Icon, Screen, TemplateCard, TopBar } from '@/components';
+import { AppText, Chip, Icon, Screen, TemplateCard, TopBar, useTemplateGrid, LoadingView } from '@/components';
 import { useCategoryTiles } from '@/hooks/useCategoryTiles';
 import { useT } from '@/i18n';
 import { useFontFamily } from '@/i18n/font';
 import { useCreateFlow } from '@/store/createFlow';
-import { colors, enterUp, fonts, screenPadding } from '@/theme';
+import { colors, enterUp, FONT_CAP_TEXT, fonts, MAX_WIDE_W, screenPadding } from '@/theme';
 
 export default function Templates() {
   const params = useLocalSearchParams<{ occasion?: string }>();
@@ -18,8 +18,8 @@ export default function Templates() {
   const tiles = useCategoryTiles();
   const [occasion, setOccasion] = useState<string | undefined>(params.occasion);
   const [q, setQ] = useState('');
-  const { width } = useWindowDimensions();
-  const cardW = (width - screenPadding * 2 - 12) / 2;
+  // 2 columns on phones, 3–4 on tablets / open foldables.
+  const { cardW } = useTemplateGrid(MAX_WIDE_W);
   const { data = [], isLoading } = useTemplates({ category: occasion, q: q || undefined });
 
   const open = (t: Template) => {
@@ -28,7 +28,7 @@ export default function Templates() {
   };
 
   return (
-    <Screen glow="violet" contentStyle={{ gap: 14 }}>
+    <Screen glow="violet" maxWidth={MAX_WIDE_W} contentStyle={{ gap: 14 }}>
       <TopBar title={occasion ? tr.create.categoryTemplates(tiles.find((x) => x.id === occasion)?.label ?? occasion) : tr.create.allTemplates} step={1} />
 
       <View style={styles.pad}>
@@ -40,6 +40,7 @@ export default function Templates() {
             placeholder={tr.create.searchTemplates}
             placeholderTextColor={colors.faint}
             selectionColor={colors.pink}
+            maxFontSizeMultiplier={FONT_CAP_TEXT}
             style={[styles.searchInput, { fontFamily: inputFont }]}
             accessibilityLabel={tr.create.searchTemplates}
           />
@@ -56,7 +57,7 @@ export default function Templates() {
       ) : null}
 
       {isLoading ? (
-        <ActivityIndicator color={colors.pink} style={{ marginTop: 40 }} />
+        <LoadingView minHeight={280} />
       ) : data.length === 0 ? (
         <AppText variant="bodySm" color="muted" align="center" style={{ marginTop: 32 }}>
           {tr.create.noMatch}
@@ -77,7 +78,8 @@ export default function Templates() {
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: screenPadding },
   search: {
-    height: 46,
+    minHeight: 46,
+    paddingVertical: 8,
     borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,

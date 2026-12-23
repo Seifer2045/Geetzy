@@ -1,68 +1,104 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { db } from '@/lib/supabase/admin';
 import { requireAdmin } from '@/lib/auth';
-import { dateTime, inr, usd } from '@/lib/format';
+import { ago, dateOnly, dateTime, num } from '@/lib/format';
 import { BlockForm, ClearCreditsForm, DeleteForm, GrantForm } from '@/components/UserActions';
+import { SkelCards, SkelTable } from '@/components/Skeleton';
+import { SummaryTiles, TabBar, TabContent, TABS, type TabKey } from './sections';
 
-type Props = { params: Promise<{ id: string }> };
+type SP = { tab?: string; v?: string; cursor?: string; dir?: string; size?: string };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<SP> };
 
-const STATUS_COLOR: Record<string, string> = {
-  paid: 'text-ok', preview_ready: 'text-gold', failed: 'text-danger',
-};
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DATE_KIND: Record<string, string> = { birthday: 'Birthday', anniversary: 'Anniversary', special: 'Special date' };
+const LANG: Record<string, string> = { en: 'English', hi: 'हिन्दी (Hindi)' };
 
-export default async function UserDetail({ params }: Props) {
+function myDates(raw: unknown): string {
+  if (!raw || typeof raw !== 'object') return '—';
+  const out = Object.entries(raw as Record<string, { day?: number; month?: number; year?: number | null }>)
+    .filter(([, d]) => d && d.day && d.month)
+    .map(([k, d]) => `${DATE_KIND[k] ?? k}: ${d.day} ${MONTHS[(d.month ?? 1) - 1] ?? d.month}${d.year ? ` ${d.year}` : ''}`);
+  return out.length ? out.join(' · ') : '—';
+}
+
+export default async function UserDetail({ params, searchParams }: Props) {
   const admin = await requireAdmin();
   const { id } = await params;
+  const sp = await searchParams;
   if (!z.string().uuid().safeParse(id).success) notFound();
+  const tab: TabKey = TABS.some((t) => t.key === sp.tab) ? (sp.tab as TabKey) : 'videos';
 
-  const supabase = db();
-  const [profile, gifts, payments, grants, ai] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', id).maybeSingle(),
-    supabase.from('gifts')
-      .select('id,code,template_id,status,price_inr,error,created_at,deleted_at')
-      .eq('user_id', id).order('created_at', { ascending: false }).limit(50),
-    supabase.from('payments')
-      .select('id,gift_id,provider,product_id,order_id,amount_inr,status,verified_at,created_at')
-      .eq('user_id', id).order('created_at', { ascending: false }).limit(50),
-    supabase.from('credit_grants')
-      .select('id,kind,amount,expires_at,note,created_at,admin_id')
-      .eq('user_id', id).order('created_at', { ascending: false }).limit(20),
-    supabase.from('ai_requests').select('kind,est_cost_usd,ok').eq('user_id', id).limit(500),
+  // Profile + sign-in info together (both small, by primary key). Counts and lists stream in below.
+  const [profile, auth] = await Promise.all([
+    db().from('profiles').select('*').eq('id', id).maybeSingle(),
+    db().auth.admin.getUserById(id).catch(() => null),
   ]);
   const p = profile.data;
   if (!p) notFound();
+  const u = auth?.data?.user ?? null;
+  const providers: string[] = (u?.app_metadata?.providers as string[] | undefined) ?? (u?.app_metadata?.provider ? [u.app_metadata.provider] : []);
+  const signIn = providers.length ? providers.map((x) => (x === 'google' ? 'Google' : x === 'email' ? 'Email / phone (test)' : x)).join(', ') : '—';
 
-  const aiRows = ai.data ?? [];
-  const aiCost = aiRows.reduce((s, r) => s + Number(r.est_cost_usd ?? 0), 0);
-  const spent = (payments.data ?? [])
-    .filter((x) => x.status === 'verified' && x.provider !== 'credit')
-    .reduce((s, x) => s + x.amount_inr, 0);
-  const unlimited = p.unlimited_until && new Date(p.unlimited_until).getTime() > Date.now();
+  const now = Date.now();
+  const unlimited = !!p.unlimited_until && new Date(p.unlimited_until).getTime() > now;
+  const name: string = p.full_name || p.email || 'No name';
 
   return (
     <div className="space-y-6">
-      <div>
+      {/* ── header */}
+      <div className="space-y-3">
         <Link href="/users" className="text-sm text-ink-muted hover:text-ink">← Users</Link>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight">{p.full_name || p.email || 'User'}</h1>
-        <p className="font-mono text-xs text-ink-faint">{p.id}</p>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand text-xl font-extrabold text-white">
+            {name.trim().charAt(0).toUpperCase() || '?'}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-2xl font-extrabold tracking-tight">{name}</h1>
+            <p className="truncate text-sm text-ink-muted">{[p.email, p.phone].filter(Boolean).join(' · ') || '—'}</p>
+            <p className="font-mono text-[11px] text-ink-faint">{p.id}</p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {p.blocked_at ? <span className="pill border-danger/40 text-danger">Blocked</span> : <span className="pill text-ok">Active</span>}
+            {unlimited && <span className="pill text-gold">Unlimited</span>}
+            {p.free_credits > 0 && <span className="pill text-gold">{num(p.free_credits)} free videos</span>}
+            {p.onboarded_at === null && <span className="pill text-ink-faint">Not onboarded</span>}
+            {p.app_language && <span className="pill">{LANG[p.app_language] ?? p.app_language}</span>}
+          </div>
+        </div>
       </div>
 
+      {/* ── numbers (one database call) */}
+      <Suspense fallback={<SkelCards n={12} className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" />}>
+        <SummaryTiles id={id} />
+      </Suspense>
+
+      {/* ── every profile field + actions */}
       <div className="grid gap-4 lg:grid-cols-3">
-        <section className="card space-y-2 p-4 lg:col-span-2">
+        <section className="card space-y-3 p-4 lg:col-span-2">
           <h2 className="text-sm font-semibold text-ink-2">Profile</h2>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-            <Row k="Email" v={p.email} /><Row k="Phone" v={p.phone} />
-            <Row k="Joined" v={dateTime(p.created_at)} /><Row k="Age confirmed" v={dateTime(p.age_confirmed_at)} />
-            <Row k="Free videos left" v={String(p.free_credits)} />
-            <Row k="Unlimited until" v={unlimited ? dateTime(p.unlimited_until) : '—'} />
-            <Row k="Total paid" v={inr(spent)} />
-            <Row k="Videos made" v={String(gifts.data?.length ?? 0) + (gifts.data?.length === 50 ? '+' : '')} />
-            <Row k="AI calls / est. cost" v={`${aiRows.length} / ${usd(aiCost)}`} />
-            <Row k="Status" v={p.blocked_at ? `Blocked ${dateTime(p.blocked_at)}` : 'Active'} />
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
+            <Row k="Full name" v={p.full_name} />
+            <Row k="Email" v={p.email} />
+            <Row k="Phone" v={p.phone ?? u?.phone ?? null} />
+            <Row k="Date of birth" v={p.birth_date ? dateOnly(p.birth_date) : null} />
+            <Row k="Saved dates (For me)" v={myDates(p.my_dates)} />
+            <Row k="App language" v={LANG[p.app_language] ?? p.app_language} />
+            <Row k="Signs in with" v={signIn} />
+            <Row k="Last sign-in" v={u?.last_sign_in_at ? `${dateTime(u.last_sign_in_at)} (${ago(u.last_sign_in_at)})` : null} />
+            <Row k="Joined" v={`${dateTime(p.created_at)} (${ago(p.created_at)})`} />
+            <Row k="Onboarded" v={p.onboarded_at ? dateTime(p.onboarded_at) : p.onboarded_at === null ? 'Not yet' : null} />
+            <Row k="18+ confirmed" v={p.age_confirmed_at ? dateTime(p.age_confirmed_at) : 'Not yet'} />
+            <Row k="Push notifications" v={p.push_enabled === false ? 'Turned off' : 'On'} />
+            <Row k="Free videos left" v={num(p.free_credits)} />
+            <Row k="Unlimited until" v={p.unlimited_until ? `${dateTime(p.unlimited_until)}${unlimited ? '' : ' (ended)'}` : null} />
+            <Row k="Blocked" v={p.blocked_at ? dateTime(p.blocked_at) : 'No'} />
+            <Row k="Profile changed" v={dateTime(p.updated_at)} />
+            <Row k="Email confirmed" v={u?.email_confirmed_at ? dateTime(u.email_confirmed_at) : null} />
           </dl>
-          <div className="flex flex-wrap gap-2 pt-2">
+          <div className="flex flex-wrap gap-2 border-t border-line pt-3">
             <BlockForm userId={p.id} blocked={!!p.blocked_at} />
             {admin.role === 'super' && (p.free_credits > 0 || unlimited) && <ClearCreditsForm userId={p.id} />}
           </div>
@@ -70,69 +106,24 @@ export default async function UserDetail({ params }: Props) {
         <GrantForm userId={p.id} />
       </div>
 
-      <Table title="Purchases" empty="No payments." head={['When', 'Gift', 'Provider', 'Amount', 'Status']}>
-        {(payments.data ?? []).map((x) => (
-          <tr key={x.id} className="border-t border-line">
-            <td className="td whitespace-nowrap">{dateTime(x.created_at)}</td>
-            <td className="td font-mono text-xs">{x.gift_id.slice(0, 8)}</td>
-            <td className="td">{x.provider}{x.product_id ? ` · ${x.product_id}` : ''}</td>
-            <td className="td">{inr(x.amount_inr)}</td>
-            <td className="td">{x.status}</td>
-          </tr>
-        ))}
-      </Table>
-
-      <Table title="Videos (latest 50)" empty="No videos yet." head={['Code', 'Template', 'Status', 'Price', 'Created', 'Error']}>
-        {(gifts.data ?? []).map((g) => (
-          <tr key={g.id} className="border-t border-line">
-            <td className="td font-mono">{g.code}{g.deleted_at ? ' (deleted)' : ''}</td>
-            <td className="td">{g.template_id}</td>
-            <td className={`td font-semibold ${STATUS_COLOR[g.status] ?? ''}`}>{g.status}</td>
-            <td className="td">{inr(g.price_inr)}</td>
-            <td className="td whitespace-nowrap">{dateTime(g.created_at)}</td>
-            <td className="td max-w-xs truncate text-danger">{g.error ?? ''}</td>
-          </tr>
-        ))}
-      </Table>
-
-      <Table title="Grant history" empty="No grants." head={['When', 'Type', 'Amount', 'Expires', 'Note']}>
-        {(grants.data ?? []).map((g) => (
-          <tr key={g.id} className="border-t border-line">
-            <td className="td whitespace-nowrap">{dateTime(g.created_at)}</td>
-            <td className="td">{g.kind === 'credits' ? 'Free videos' : 'Unlimited'}</td>
-            <td className="td">{g.amount}{g.kind === 'unlimited' ? ' days' : ''}</td>
-            <td className="td">{dateTime(g.expires_at)}</td>
-            <td className="td">{g.note ?? ''}</td>
-          </tr>
-        ))}
-      </Table>
+      {/* ── lists, one tab at a time, each paged */}
+      <div className="space-y-4">
+        <TabBar id={id} tab={tab} />
+        <Suspense key={JSON.stringify(sp)} fallback={<SkelTable rows={8} cols={6} />}>
+          <TabContent id={id} tab={tab} sp={sp} />
+        </Suspense>
+      </div>
 
       {admin.role === 'super' && <DeleteForm userId={p.id} email={p.email ?? ''} />}
     </div>
   );
 }
 
-function Row({ k, v }: { k: string; v: string | null }) {
+function Row({ k, v }: { k: string; v: string | null | undefined }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-[11px] uppercase tracking-wider text-ink-faint">{k}</dt>
-      <dd className="break-all text-ink">{v || '—'}</dd>
+      <dd className="break-words text-ink">{v || '—'}</dd>
     </div>
-  );
-}
-
-function Table({
-  title, head, empty, children,
-}: { title: string; head: string[]; empty: string; children: React.ReactNode[] }) {
-  return (
-    <section className="card overflow-x-auto">
-      <h2 className="px-4 pt-4 text-sm font-semibold text-ink-2">{title}</h2>
-      <table className="w-full">
-        <thead><tr>{head.map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
-        <tbody>
-          {children.length === 0 ? <tr><td className="td" colSpan={head.length}>{empty}</td></tr> : children}
-        </tbody>
-      </table>
-    </section>
   );
 }

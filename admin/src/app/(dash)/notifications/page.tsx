@@ -1,10 +1,16 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { requireAdmin } from '@/lib/auth';
 import { dateTime, num } from '@/lib/format';
 import { audienceLabel, kindLabel, prizeLabel, type CampaignRow, type CampaignStats } from '@/lib/notifications';
 import { templateMediaUrl } from '@/lib/storage';
 import { db } from '@/lib/supabase/admin';
 import { CampaignActions } from '@/components/CampaignActions';
+import { Pager } from '@/components/Pager';
+import { SkelTable } from '@/components/Skeleton';
+import { keyset, pageOf, readPage } from '@/lib/pagination';
+
+type SP = { cursor?: string; dir?: string; size?: string };
 
 const STATUS: Record<string, string> = {
   scheduled: 'border-gold/40 text-gold',
@@ -31,21 +37,9 @@ function shownStatus(c: CampaignRow, now: number) {
   return c.status;
 }
 
-export default async function NotificationsPage() {
+export default async function NotificationsPage({ searchParams }: { searchParams: Promise<SP> }) {
   await requireAdmin();
-  const { data, error } = await db().from('campaigns').select('*').neq('status', 'draft').order('created_at', { ascending: false }).limit(100);
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as CampaignRow[];
-  const ids = rows.map((r) => r.id);
-  const userIds = rows.map((r) => (r.audience.type === 'user' ? r.audience.user_id : null)).filter((x): x is string => Boolean(x));
-  const [statsRes, usersRes] = await Promise.all([
-    ids.length ? db().rpc('admin_campaign_stats', { p_ids: ids }) : Promise.resolve({ data: [] }),
-    userIds.length ? db().from('profiles').select('id,email').in('id', userIds) : Promise.resolve({ data: [] }),
-  ]);
-  const stats = new Map(((statsRes.data ?? []) as CampaignStats[]).map((s) => [s.campaign_id, s]));
-  const emails = new Map(((usersRes.data ?? []) as { id: string; email: string | null }[]).map((u) => [u.id, u.email]));
-  const now = Date.now();
-
+  const sp = await searchParams;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -58,8 +52,31 @@ export default async function NotificationsPage() {
         </div>
         <Link href="/notifications/new" className="btn-primary">New notification</Link>
       </div>
+      <Suspense key={JSON.stringify(sp)} fallback={<SkelTable rows={8} cols={5} />}>
+        <CampaignList sp={sp} />
+      </Suspense>
+    </div>
+  );
+}
 
-      {rows.length === 0 ? (
+async function CampaignList({ sp }: { sp: SP }) {
+  const page = readPage(sp);
+  const { data, error } = await keyset(db().from('campaigns').select('*').neq('status', 'draft'), page);
+  if (error) throw new Error(error.message);
+  const { rows, newer, older, first } = pageOf(data as CampaignRow[] | null, page);
+  const ids = rows.map((r) => r.id);
+  const userIds = rows.map((r) => (r.audience.type === 'user' ? r.audience.user_id : null)).filter((x): x is string => Boolean(x));
+  const [statsRes, usersRes] = await Promise.all([
+    ids.length ? db().rpc('admin_campaign_stats', { p_ids: ids }) : Promise.resolve({ data: [] }),
+    userIds.length ? db().from('profiles').select('id,email').in('id', userIds) : Promise.resolve({ data: [] }),
+  ]);
+  const stats = new Map(((statsRes.data ?? []) as CampaignStats[]).map((s) => [s.campaign_id, s]));
+  const emails = new Map(((usersRes.data ?? []) as { id: string; email: string | null }[]).map((u) => [u.id, u.email]));
+  const now = Date.now();
+
+  return (
+    <div className="space-y-3">
+      {rows.length === 0 && first ? (
         <div className="card p-10 text-center">
           <p className="text-lg font-bold">Nothing sent yet</p>
           <p className="mt-1 text-sm text-ink-muted">Send a push, or give users a scratch card that appears when they open the app.</p>
@@ -141,6 +158,9 @@ export default async function NotificationsPage() {
             </tbody>
           </table>
         </div>
+      )}
+      {(rows.length > 0 || !first) && (
+        <Pager path="/notifications" newer={newer} older={older} first={first} size={page.size} shown={rows.length} noun="messages" />
       )}
     </div>
   );

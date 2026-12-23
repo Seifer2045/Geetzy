@@ -100,7 +100,7 @@ export function LivePreview(p: PreviewProps) {
         </ul>
         <p className="rounded-xl border border-line bg-white/[0.04] p-2 text-xs text-ink-faint">
           This is a quick sketch to check text, colours and photo frames. If you use a Shotstack design, the real look comes from its JSON. Use <b>Save &amp; generate preview</b> below to render the real video
-          (uses Shotstack render credits for {p.durationSec} s of video, free on the stage sandbox{p.songLabel.startsWith('AI') ? ' and one ElevenLabs song' : ''}).
+          (uses paid Shotstack render credits for {p.durationSec} s of video{p.songLabel.startsWith('AI') ? ' and one ElevenLabs song' : ''}).
         </p>
       </div>
     </div>

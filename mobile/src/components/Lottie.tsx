@@ -5,9 +5,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 // Drop LottieFiles exports into assets/lottie with the same names to upgrade the art.
 const SOURCES = {
   confetti: require('../../assets/lottie/confetti-burst.json'),
-  equalizer: require('../../assets/lottie/equalizer.json'),
   notes: require('../../assets/lottie/music-notes.json'),
-  loader: require('../../assets/lottie/photo-loader.json'),
   /** Rings + sparkles bursting out once (HD video ready). */
   success: require('../../assets/lottie/success-burst.json'),
   /** Slow twinkles around a 9:16 card, loops. */

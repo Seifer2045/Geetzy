@@ -1,0 +1,121 @@
+{
+ "duration": 45.0,
+ "scenes": [
+  {
+   "id": "S1",
+   "name": "Birthday gift hook",
+   "start": 0.0,
+   "end": 4.0
+  },
+  {
+   "id": "S2",
+   "name": "Make it personal",
+   "start": 4.0,
+   "end": 8.0
+  },
+  {
+   "id": "S3",
+   "name": "Meet Geetzy",
+   "start": 8.0,
+   "end": 11.0
+  },
+  {
+   "id": "S4",
+   "name": "Template + photos + name",
+   "start": 11.0,
+   "end": 19.0
+  },
+  {
+   "id": "S5",
+   "name": "AI song or own song",
+   "start": 19.0,
+   "end": 27.0
+  },
+  {
+   "id": "S6",
+   "name": "No complicated editing",
+   "start": 27.0,
+   "end": 33.0
+  },
+  {
+   "id": "S7",
+   "name": "Birthday video reveal",
+   "start": 33.0,
+   "end": 40.0
+  },
+  {
+   "id": "S8",
+   "name": "Preview + share",
+   "start": 40.0,
+   "end": 42.0
+  },
+  {
+   "id": "S9",
+   "name": "End card",
+   "start": 42.0,
+   "end": 45.0
+  }
+ ],
+ "vo": [
+  {
+   "line": 0,
+   "from_word": 0,
+   "at": 0.3
+  },
+  {
+   "line": 1,
+   "from_word": 0,
+   "at": 4.25
+  },
+  {
+   "line": 2,
+   "from_word": 0,
+   "at": 8.7
+  },
+  {
+   "line": 3,
+   "from_word": 0,
+   "at": 11.45
+  },
+  {
+   "line": 3,
+   "from_word": 5,
+   "at": 15.15
+  },
+  {
+   "line": 4,
+   "from_word": 0,
+   "at": 19.15
+  },
+  {
+   "line": 4,
+   "from_word": 6,
+   "at": 22.0
+  },
+  {
+   "line": 5,
+   "from_word": 0,
+   "at": 27.25
+  },
+  {
+   "line": 5,
+   "from_word": 5,
+   "at": 29.6
+  },
+  {
+   "line": 6,
+   "from_word": 0,
+   "at": 33.1
+  },
+  {
+   "line": 7,
+   "from_word": 0,
+   "at": 40.0
+  },
+  {
+   "line": 8,
+   "from_word": 0,
+   "at": 41.9
+  }
+ ]
+}

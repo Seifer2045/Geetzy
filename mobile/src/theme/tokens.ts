@@ -25,6 +25,9 @@ export const colors = {
   successInk: '#06210F',
   danger: '#FF5C5C',
   ink: '#1A1030',
+  /** Logo tile gradient (G Wave app icon): plum at the top → night at the bottom. */
+  plum: '#1C1233',
+  night: '#0A0712',
 } as const;
 
 export type ColorToken = keyof typeof colors;

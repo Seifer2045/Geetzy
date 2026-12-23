@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -18,6 +18,7 @@ import { colors, radius } from '@/theme';
 import { AppText } from '../AppText';
 import { Icon } from '../Icon';
 
+import { BrandLoader } from '../brand/BrandLoader';
 type Props = {
   width: number;
   height: number;
@@ -122,7 +123,7 @@ export const ScratchCard = ({ width, height, revealed, onStart, onRevealed, chil
 
   return (
     <View style={[styles.wrap, { width, height }]} accessibilityLabel={revealed ? t.popups.scratchOpened : t.popups.scratchA11y}>
-      <View style={styles.prize}>{children ?? <ActivityIndicator color={colors.pinkSoft} />}</View>
+      <View style={styles.prize}>{children ?? <BrandLoader size={44} />}</View>
       {revealed ? null : (
         <GestureDetector gesture={pan}>
           <Animated.View style={[StyleSheet.absoluteFill, coatStyle]}>

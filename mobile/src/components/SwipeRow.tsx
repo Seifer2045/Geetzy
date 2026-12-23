@@ -121,7 +121,7 @@ const ActionTile = ({
         style={[styles.tile, { backgroundColor: t.bg, borderColor: t.border }]}
       >
         <Icon name={action.icon} size={22} color={t.fg} strokeWidth={2} />
-        <AppText variant="caption" style={[styles.label, { color: t.fg }]} numberOfLines={1}>
+        <AppText variant="caption" style={[styles.label, { color: t.fg }]} numberOfLines={1} maxScale={1.1} adjustsFontSizeToFit minimumFontScale={0.8}>
           {action.label}
         </AppText>
       </PressableScale>

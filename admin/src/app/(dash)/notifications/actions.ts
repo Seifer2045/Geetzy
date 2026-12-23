@@ -176,7 +176,8 @@ export async function sendTestToMe(form: FormData): Promise<CampaignState> {
 
 export async function cancelCampaign(id: string): Promise<CampaignState> {
   const admin = await assertAdmin();
-  const { data, error } = await db().from('campaigns').update({ status: 'cancelled' }).eq('id', z.string().uuid().parse(id)).eq('status', 'scheduled').select('id');
+  if (!z.string().uuid().safeParse(id).success) return { error: 'Unknown notification.' };
+  const { data, error } = await db().from('campaigns').update({ status: 'cancelled' }).eq('id', id).eq('status', 'scheduled').select('id');
   if (error) return { error: error.message };
   if (!data?.length) return { error: 'It has already started sending.' };
   await audit(admin.id, 'campaign.cancel', { type: 'campaign', id });
@@ -187,7 +188,8 @@ export async function cancelCampaign(id: string): Promise<CampaignState> {
 /** A live pop-up stops showing (users who already closed or scratched it keep their result). */
 export async function endPopup(id: string): Promise<CampaignState> {
   const admin = await assertAdmin();
-  const { error } = await db().from('campaigns').update({ ends_at: new Date().toISOString() }).eq('id', z.string().uuid().parse(id)).eq('kind', 'popup');
+  if (!z.string().uuid().safeParse(id).success) return { error: 'Unknown notification.' };
+  const { error } = await db().from('campaigns').update({ ends_at: new Date().toISOString() }).eq('id', id).eq('kind', 'popup');
   if (error) return { error: error.message };
   await audit(admin.id, 'campaign.end', { type: 'campaign', id });
   revalidatePath('/notifications');

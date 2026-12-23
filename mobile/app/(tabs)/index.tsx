@@ -16,13 +16,13 @@ import {
   SectionHeader,
   TAB_BAR_SPACE,
   TemplateGrid,
-  TemplateGridSkeleton,
   useTemplateGrid,
   Vinyl,
+  LoadingView,
 } from '@/components';
 import { peekScrollProps } from '@/hooks/usePeek';
 import { useT } from '@/i18n';
-import { colors, enterUp, fonts, gradients, radius, screenPadding, shadows, stagger } from '@/theme';
+import { colors, enterUp, FONT_CAP_TIGHT, fonts, gradients, MAX_WIDE_W, radius, screenPadding, shadows, stagger, useLayout } from '@/theme';
 import { greeting, initials } from '@/utils/format';
 
 
@@ -37,13 +37,14 @@ export default function Home() {
   const t = useT();
   const tiles = useCategoryTiles();
   const { data: picks = [], isLoading } = useHome();
-  const { cardW, cardH } = useTemplateGrid();
+  const { cardW, cardH } = useTemplateGrid(MAX_WIDE_W);
+  const { isNarrow } = useLayout();
   const name = useDisplayName(); // the name confirmed in onboarding
   const firstName = name.split(' ')[0] || t.home.there;
   const unread = useUnreadCount();
 
   return (
-    <Screen glow="top" bottomInset={TAB_BAR_SPACE} contentStyle={{ gap: 22 }} scrollProps={peekScrollProps}>
+    <Screen glow="top" bottomInset={TAB_BAR_SPACE} maxWidth={MAX_WIDE_W} contentStyle={{ gap: 22 }} scrollProps={peekScrollProps}>
       {/* Header */}
       <Animated.View entering={enterUp(stagger(0))} style={styles.header}>
         <Avatar text={initials(name || 'R')[0] ?? 'R'} />
@@ -51,7 +52,7 @@ export default function Home() {
           <AppText variant="caption" color="muted">
             {greeting()}
           </AppText>
-          <AppText variant="title" style={{ fontSize: 18 }}>
+          <AppText variant="title" numberOfLines={1} style={{ fontSize: 18 }}>
             {firstName}
           </AppText>
         </View>
@@ -64,7 +65,7 @@ export default function Home() {
           {unread > 0 ? (
             unread > 1 ? (
               <View style={styles.count}>
-                <AppText variant="micro" style={styles.countText}>
+                <AppText variant="micro" maxScale={1} style={styles.countText}>
                   {unread > 9 ? '9+' : unread}
                 </AppText>
               </View>
@@ -82,20 +83,22 @@ export default function Home() {
             <View style={styles.heroShine} />
             <View style={{ flex: 1, gap: 10 }}>
               <View style={styles.pill}>
-                <AppText variant="micro">{t.home.heroPill}</AppText>
+                <AppText variant="micro" maxScale={1.1}>
+                  {t.home.heroPill}
+                </AppText>
               </View>
-              <AppText variant="h3" style={{ fontFamily: fonts.bold, fontSize: 21, lineHeight: 25 }}>
+              <AppText variant="h3" maxScale={1.15} style={{ fontFamily: fonts.bold, fontSize: 21, lineHeight: 25 }}>
                 {t.home.heroTitle}
               </AppText>
               <View style={styles.cta}>
-                <AppText variant="label" style={{ color: colors.ink }}>
+                <AppText variant="label" maxScale={FONT_CAP_TIGHT} style={{ color: colors.ink, flexShrink: 1 }}>
                   {t.home.createNow}
                 </AppText>
                 <Icon name="arrowRight" size={16} color={colors.ink} strokeWidth={2.2} />
               </View>
             </View>
-            <View style={styles.vinylWrap}>
-              <Vinyl size={104} />
+            <View style={[styles.vinylWrap, isNarrow && styles.vinylWrapNarrow]}>
+              <Vinyl size={isNarrow ? 80 : 104} />
               <Lottie name="notes" style={styles.heroNotes} />
             </View>
           </GradientFill>
@@ -118,12 +121,12 @@ export default function Home() {
               <GradientFill colors={o.colors} vertical style={[styles.occIcon, o.soon && { opacity: 0.55 }]}>
                 <Icon name={o.icon} size={22} />
               </GradientFill>
-              <AppText variant="caption" style={{ color: o.soon ? colors.faint : colors.text, fontSize: 11 }}>
+              <AppText variant="caption" align="center" numberOfLines={2} maxScale={FONT_CAP_TIGHT} style={{ color: o.soon ? colors.faint : colors.text, fontSize: 11 }}>
                 {o.label}
               </AppText>
               {o.soon ? (
                 <View style={styles.soon}>
-                  <AppText variant="micro" style={{ color: colors.goldInk, fontSize: 8 }}>
+                  <AppText variant="micro" maxScale={1} style={{ color: colors.goldInk, fontSize: 8 }}>
                     {t.home.soon}
                   </AppText>
                 </View>
@@ -138,7 +141,7 @@ export default function Home() {
         <Animated.View entering={enterUp(stagger(3))} style={{ gap: 12 }}>
           <SectionHeader title={t.home.topTemplates} action={t.common.seeAll} onAction={() => router.push('/(tabs)/explore')} />
           {isLoading ? (
-            <TemplateGridSkeleton cardW={cardW} cardH={cardH} />
+            <LoadingView minHeight={cardH} label={t.components.templateGrid.loading} />
           ) : (
             <TemplateGrid
               templates={picks}
@@ -161,7 +164,7 @@ const styles = StyleSheet.create({
     top: 4,
     right: 3,
     minWidth: 17,
-    height: 17,
+    minHeight: 17,
     paddingHorizontal: 4,
     borderRadius: 9,
     backgroundColor: colors.pink,
@@ -177,11 +180,14 @@ const styles = StyleSheet.create({
   pill: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   cta: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.text, borderRadius: 12, paddingLeft: 14, paddingRight: 12, paddingVertical: 9 },
   vinylWrap: { width: 110, height: 110, alignItems: 'center', justifyContent: 'center' },
+  vinylWrapNarrow: { width: 86, height: 86 },
   heroNotes: { position: 'absolute', width: 130, height: 130, top: -26, right: -18 },
   hRow: { paddingHorizontal: screenPadding, gap: 12 },
   occ: {
     width: 76,
-    height: 98,
+    minHeight: 98,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
     borderRadius: radius.lg + 2,
     backgroundColor: colors.glassSoft,
     borderWidth: 1,

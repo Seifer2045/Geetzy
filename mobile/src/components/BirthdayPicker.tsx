@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getT, useT, type Messages } from '@/i18n';
-import { colors, radius, spacing } from '@/theme';
+import { colors, radius, spacing, useLayout } from '@/theme';
 import { longDate } from '@/utils/format';
 import { AppText } from './AppText';
 import { BottomSheet } from './BottomSheet';
@@ -86,6 +86,7 @@ export const BirthdayPicker = ({
   onChange,
 }: Props) => {
   const t = useT();
+  const { isShort } = useLayout();
   const copy = ownCopy ? { ...ownCopy, icon: ownCopy.icon ?? 'cake' } : dateCopy(kind, forSelf, t);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<{ day: number; month: number; year: number | null }>({ day: 1, month: 1, year: null });
@@ -113,7 +114,7 @@ export const BirthdayPicker = ({
         accessibilityRole="button"
         accessibilityLabel={chosen ? t.details.dateChosenA11y(copy.title, chosen) : copy.missing}
       >
-        <GradientFill style={[styles.iconBox, compact && styles.iconBoxCompact]}>
+        <GradientFill style={[styles.iconBox, compact && styles.iconBoxCompact, { flexShrink: 0 }]}>
           <Icon name={copy.icon} size={compact ? 16 : 20} strokeWidth={2} />
         </GradientFill>
         <View style={{ flex: 1, gap: 2 }}>
@@ -130,7 +131,7 @@ export const BirthdayPicker = ({
       <BottomSheet visible={open} onClose={() => setOpen(false)} title={copy.title} maxHeightRatio={0.85}>
         <View style={styles.sheetBody}>
           <View style={styles.preview}>
-            <AppText variant="display" align="center">
+            <AppText variant={isShort ? 'h2' : 'display'} align="center" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
               {longDate(draft.day, draft.month, draft.year)}
             </AppText>
             <AppText variant="caption" color="muted" align="center">
@@ -144,7 +145,7 @@ export const BirthdayPicker = ({
               </AppText>
               <WheelPicker label={t.details.day} options={dayOptions(draft.month, draft.year)} value={draft.day} onChange={(d) => setDraft((s) => ({ ...s, day: d }))} />
             </View>
-            <View style={{ flex: 2, gap: spacing.sm }}>
+            <View style={{ flex: 2.4, gap: spacing.sm }}>
               <AppText variant="overline" color="muted" align="center">
                 {t.details.month}
               </AppText>

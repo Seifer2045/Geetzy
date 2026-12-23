@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import type { Popup, Reward, ScratchResult } from '@/api/types';
@@ -11,7 +11,7 @@ import { AppText } from '../AppText';
 import { Button } from '../Button';
 import { Icon } from '../Icon';
 import { Lottie } from '../Lottie';
-import { POPUP_WIDTH } from './PopupShell';
+import { popupCardWidth, POPUP_WIDTH } from './PopupShell';
 import { ScratchCard } from './ScratchCard';
 
 type Props = {
@@ -41,6 +41,9 @@ export const ScratchPopup = ({ popup, scratch, onUse, onDone }: Props) => {
   const all = useT();
   const t = all.popups;
   const reduceMotion = useReducedMotion();
+  // The card fits the pop-up's real inner width (narrow phones), keeping its shape.
+  const cardW = Math.min(CARD_W, popupCardWidth(useWindowDimensions().width) - spacing.xxl * 2);
+  const cardH = Math.round((CARD_H * cardW) / CARD_W);
   const info = popup.scratch;
   const known = info && info.state !== 'new' ? { won: info.state === 'won', reward: info.reward } : null;
   const [result, setResult] = useState<ScratchResult | null>(known);
@@ -75,10 +78,10 @@ export const ScratchPopup = ({ popup, scratch, onUse, onDone }: Props) => {
         </AppText>
       ) : null}
 
-      <View style={styles.cardSlot}>
+      <View style={[styles.cardSlot, { width: cardW, height: cardH }]}>
         <ScratchCard
-          width={CARD_W}
-          height={CARD_H}
+          width={cardW}
+          height={cardH}
           revealed={Boolean(known)}
           onStart={start}
           onRevealed={() => setRevealed(true)}
@@ -167,10 +170,10 @@ const PrizeFace = ({ result }: { result: ScratchResult }) => {
           <Circle cx={75} cy={75} r={66} stroke={colors.gold} strokeOpacity={0.45} strokeWidth={1.5} fill="none" />
         </Svg>
       </View>
-      <AppText variant="h2" align="center" style={styles.prizeText}>
+      <AppText variant="h2" align="center" style={styles.prizeText} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
         {prizeTitle(r, t)}
       </AppText>
-      <AppText variant="caption" color="textSecondary" align="center" style={styles.prizeSub}>
+      <AppText variant="caption" color="textSecondary" align="center" style={styles.prizeSub} maxScale={1.15}>
         {r.kind === 'credit' ? t.addedToAccount : t.onNextVideo(shortDate(r.expiresAt))}
       </AppText>
     </View>
@@ -182,13 +185,14 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 12 },
   title: { marginTop: spacing.xs, fontFamily: fonts.extrabold, fontSize: 22, lineHeight: 28 },
   sub: { marginTop: spacing.xs },
-  cardSlot: { marginTop: spacing.lg, width: CARD_W, height: CARD_H },
+  cardSlot: { marginTop: spacing.lg },
   burst: { position: 'absolute', left: -40, right: -40, top: -60, bottom: -60 },
   center: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
   winFace: { backgroundColor: gradients.player[0], borderRadius: radius.xl, borderWidth: 1, borderColor: 'rgba(255,200,87,0.45)' },
   glowWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   prizeText: { color: colors.gold, fontFamily: fonts.extrabold, maxWidth: 170 },
-  prizeSub: { position: 'absolute', bottom: spacing.lg },
+  // In the normal flow (not pinned to the bottom), so it can never sit on the prize text.
+  prizeSub: { marginTop: spacing.sm },
   loseRing: {
     width: 84,
     height: 84,

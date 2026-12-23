@@ -422,7 +422,8 @@ def job(monkeypatch):
     fake = FakeDb(row)
     monkeypatch.setattr(service, "db", lambda: fake)
     monkeypatch.setattr(service.analyze_mod, "analyze",
-                        lambda path, **kw: an.Result(measurements=dict(MEASURED), images=[("sheet_1.jpg", b"\xff\xd8x")]))
+                        lambda path, **kw: an.Result(measurements={**MEASURED, "version": an.MEASURE_VERSION},
+                                                     images=[("sheet_1.jpg", b"\xff\xd8x")]))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
     get_settings.cache_clear()
     yield fake, row

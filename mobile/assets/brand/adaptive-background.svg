@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-128 -128 768 768">
+<defs><linearGradient id="gBg" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1C1233"/><stop offset="1" stop-color="#0A0712"/></linearGradient><radialGradient id="gHalo" cx="256" cy="262" r="230" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#B44CF0" stop-opacity="0.34"/><stop offset="0.6" stop-color="#7C5CFF" stop-opacity="0.10"/><stop offset="1" stop-color="#7C5CFF" stop-opacity="0"/></radialGradient></defs>
+<rect id="bg" x="-128" y="-128" width="768" height="768" fill="url(#gBg)"/>
+<rect id="halo" x="-128" y="-128" width="768" height="768" fill="url(#gHalo)"/>
+</svg>

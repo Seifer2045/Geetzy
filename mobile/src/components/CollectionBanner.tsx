@@ -15,7 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTypewriter } from '@/hooks/useTypewriter';
 import { useT } from '@/i18n';
-import { colors, radius } from '@/theme';
+import { colors, radius, useLayout } from '@/theme';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
 import { DiyaArt } from './Illustrations';
@@ -74,6 +74,7 @@ export const CollectionBanner = ({ collections, onOpen }: { collections: Collect
     collections.map((c) => c.title),
     { active: focused, still: reduce },
   );
+  const { tightScale, isNarrow } = useLayout();
   const c = collections[tw.index] ?? collections[0];
   if (!c) return null;
 
@@ -87,12 +88,13 @@ export const CollectionBanner = ({ collections, onOpen }: { collections: Collect
         </Animated.View>
 
         <View style={styles.badge}>
-          <AppText variant="micro" style={{ color: colors.goldInk, letterSpacing: 0.8 }}>
+          <AppText variant="micro" maxScale={1.1} style={{ color: colors.goldInk, letterSpacing: 0.8 }}>
             {t.collection}
           </AppText>
         </View>
 
-        <View style={styles.titleRow}>
+        {/* The row keeps one height (no jumping while letters come and go); it follows the font size. */}
+        <View style={[styles.titleRow, { height: Math.ceil(TITLE_ROW_H * tightScale) + 4, maxWidth: isNarrow ? '62%' : '70%' }]}>
           <AppText variant="h2" numberOfLines={1} style={styles.title}>
             {tw.text}
           </AppText>
@@ -115,8 +117,11 @@ export const CollectionBanner = ({ collections, onOpen }: { collections: Collect
   );
 };
 
+/** Title row height at normal font size (h2 line + room for the caret). */
+const TITLE_ROW_H = 36;
+
 const styles = StyleSheet.create({
-  card: { height: 150, borderRadius: radius.xl + 2, padding: 18, justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: INK },
+  card: { minHeight: 150, borderRadius: radius.xl + 2, padding: 18, justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: INK },
   diya: { position: 'absolute', right: -6, top: 0 },
   art: { position: 'absolute', right: 0, top: 0, width: 150, height: 150, alignItems: 'center', justifyContent: 'center' },
   disc: {
@@ -132,8 +137,7 @@ const styles = StyleSheet.create({
   },
   spark: { position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: colors.gold },
   badge: { alignSelf: 'flex-start', backgroundColor: colors.gold, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  // Fixed height: the card never jumps while letters come and go.
-  titleRow: { flexDirection: 'row', alignItems: 'center', height: 36, marginTop: 6, maxWidth: '70%' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
   title: { flexShrink: 1 },
   caret: { width: 2.5, height: 24, borderRadius: 2, backgroundColor: colors.gold, marginLeft: 3 },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },

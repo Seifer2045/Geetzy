@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useRef } from 'react';
+import { useActionState, useEffect, useRef } from 'react';
 import { saveCategory, deleteCategory, type CatState } from '@/app/(dash)/categories/actions';
 
 export type CategoryRow = {
@@ -12,7 +12,9 @@ export function CategoryForm({ cat, canDelete }: { cat?: CategoryRow; canDelete?
   const [state, action, pending] = useActionState<CatState, FormData>(saveCategory, {});
   const ref = useRef<HTMLFormElement>(null);
   // clear the form after a successful create
-  if (state.ok && !cat && ref.current) ref.current.reset();
+  useEffect(() => {
+    if (state.ok && !cat) ref.current?.reset();
+  }, [state, cat]);
 
   return (
     <div className="space-y-2">
@@ -56,7 +58,10 @@ export function CategoryForm({ cat, canDelete }: { cat?: CategoryRow; canDelete?
 function DeleteBtn({ id }: { id: string }) {
   const [state, action, pending] = useActionState<CatState, FormData>(deleteCategory, {});
   return (
-    <form action={action} className="flex items-center gap-2">
+    <form
+      action={action} className="flex items-center gap-2"
+      onSubmit={(e) => { if (!window.confirm('Delete this category? This cannot be undone.')) e.preventDefault(); }}
+    >
       <input type="hidden" name="id" value={id} />
       <button className="btn-danger px-3 py-1 text-xs" disabled={pending}>Delete</button>
       {state.error && <span className="text-xs text-danger">{state.error}</span>}

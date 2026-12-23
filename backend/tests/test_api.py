@@ -136,6 +136,16 @@ def test_a_free_template_unlocks_hd_without_paying_or_using_credits(monkeypatch)
     assert paid == [{"provider": "free", "purchase_token": None, "amount_inr": 0}] and credits == []
 
 
+def test_free_for_all_unlocks_a_paid_template_at_zero_without_credits(monkeypatch):
+    monkeypatch.setenv("FREE_FOR_ALL", "true")
+    from app.config import get_settings
+    get_settings.cache_clear()
+    res, paid, credits = _verify(monkeypatch, 49)
+    get_settings.cache_clear()
+    assert res == {"id": "g1"}
+    assert paid == [{"provider": "free", "purchase_token": None, "amount_inr": 0}] and credits == []
+
+
 def test_a_paid_template_still_needs_payment(monkeypatch):
     monkeypatch.setenv("ALLOW_FAKE_PAYMENTS", "false")
     from app.config import get_settings

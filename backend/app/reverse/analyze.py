@@ -28,6 +28,9 @@ import numpy as np
 from . import frame as frame_mod
 
 CANVAS_W, CANVAS_H = 1080, 1920
+# 2 (2026-12-07): beat flashes taken out, collage build-ups, time-grid sheets. Stored measurements of an older version are
+# measured again on Retry (service.run), so an old analysis gets the new pictures without a new upload.
+MEASURE_VERSION = 2
 MAX_SECONDS = 31.0             # the admin allows 30 s; a little slack for rounding
 SMALL_H = 170                  # pass-1 analysis HEIGHT (width follows the aspect): a 9:16 picture inside a 16:9 file is
                                # then still ~96 px wide after the crop (sizing by width left it ~30 px wide)
@@ -50,6 +53,19 @@ PLAIN_EDGE_SHARE = 0.08         # a frame with fewer strong edges than this is a
 MAX_LAYOUT_BOXES = 16
 SAME_SCENE_HIST = 0.25          # colour-histogram distance below which two shots show the same screen ...
 SAME_SCENE_DIFF = 18            # ... and mean gray difference below this
+# Beat flashes / light-leak bursts (a CapCut "flash on the beat"): the whole picture brightens in one frame and comes back a
+# few frames later, while every outline stays where it was. They are NOT cuts or pop-ins (measured 2026-12-07: a 1-per-
+# second flash split a photo collage into 1 s "shots" and its light sweeps were reported as giant photo boxes).
+LIGHT_KEEP = 0.8               # share of the old outlines still there after the change (a cut keeps ~0.5)
+LIGHT_NEW = 0.15               # share of outlines that are new
+LIGHT_RESID = 0.45             # share of the change that is fine detail (a smooth wash of light is ~0.1-0.3)
+PULSE_RISE = 15                # gray levels the picture brightens in ONE frame when a flash starts
+PULSE_MAX_SEC = 0.45           # a flash is over (back to the level before it) within this time
+REVEAL_MIN_EDGES = 0.02        # a revealed box with fewer outlines than this inside is a soft glow, not a photo / text box
+PHOTO_AREA_PLAIN = 0.12        # a frame with more photo-like (textured, blocky) area than this is not a plain screen
+TIMELINE_TILE_W, TIMELINE_TILE_H = 135, 240   # the time-grid sheets (the whole video every ~0.15 s, like rea-video's survey)
+TIMELINE_COLS, TIMELINE_ROWS, TIMELINE_SHEETS = 8, 4, 3
+TIMELINE_MIN_STEP = 0.1
 
 
 class AnalysisError(RuntimeError):
@@ -182,6 +198,91 @@ def _iou(p: list[int], q: list[int]) -> float:
     return inter / max(1, aw * ah + bw * bh - inter)
 
 
+_K3 = np.ones((3, 3), np.uint8)
+
+
+def _edges(g: np.ndarray) -> np.ndarray:
+    return cv2.Canny(g.astype(np.uint8), 40, 120) > 0
+
+
+def _light_change(prev: np.ndarray, cur: np.ndarray, e_prev: np.ndarray, e_cur: np.ndarray, *, strict: bool = True) -> bool:
+    """True when the change from `prev` to `cur` is only light (a flash, a light leak, a brightness pulse): the outlines stay
+    where they were and the change is smooth. A cut or a new photo brings new outlines. `strict=False` (comparing the frame
+    before a flash with the one after it) allows a few new outlines: a photo may land during the flash."""
+    d = cur - prev
+    mag = float(np.abs(d).mean())
+    if mag < 0.5:
+        return True
+    if e_prev.sum() < 20:  # nothing on screen before (black): that is a fade from black or a first picture, not a flash
+        return False
+    keep = float((e_prev & (cv2.dilate(e_cur.astype(np.uint8), _K3) > 0)).sum()) / float(e_prev.sum())
+    if not strict:
+        return keep >= LIGHT_KEEP
+    new = float((e_cur & ~(cv2.dilate(e_prev.astype(np.uint8), _K3) > 0)).sum()) / max(1.0, float(e_cur.sum()))
+    resid = float(np.abs(d - cv2.GaussianBlur(d, (0, 0), 6)).mean()) / mag
+    return keep >= LIGHT_KEEP and new <= LIGHT_NEW and resid <= LIGHT_RESID
+
+
+def _pulses(gray: np.ndarray, colour: list[np.ndarray], fps: float) -> list[dict[str, Any]]:
+    """Beat flashes: a one-frame brightening of the whole picture that is only light (outlines kept) and is back to the level
+    before it within PULSE_MAX_SEC. Returns [{"a": first flash frame, "b": first frame after it, "rise", "color", "side"}]."""
+    n = len(gray)
+    Y = gray.mean(axis=(1, 2))
+    E = [_edges(g) for g in gray]
+    longest = max(2, int(round(PULSE_MAX_SEC * fps)))
+    out: list[dict[str, Any]] = []
+    i = 1
+    while i < n - 1:
+        rise = float(Y[i] - Y[i - 1])
+        if rise < PULSE_RISE or not _light_change(gray[i - 1], gray[i], E[i - 1], E[i]):
+            i += 1
+            continue
+        base = float(Y[i - 1])
+        top = i + int(np.argmax(Y[i:min(n, i + longest)]))
+        peak = float(Y[top])
+        back = base + max(6.0, 0.5 * (peak - base))
+        j = next((k for k in range(top + 1, min(n, i + longest + 1)) if Y[k] <= back), None)
+        if j is None:
+            i += 1
+            continue
+        # the light often goes in two or three steps (a big drop, a flat frame, a smaller drop): the flash ends when the
+        # brightness stops falling, else its tail is measured as a giant "pop-in"
+        while j + 1 < n and j < i + longest + 4 and (Y[j] - Y[j + 1] > 1.5 or (j + 2 < n and Y[j + 1] - Y[j + 2] > 3)):
+            j += 1
+        if not _light_change(gray[i - 1], gray[j], E[i - 1], E[j], strict=False):
+            i += 1
+            continue
+        # the colour and the place of the added light (warm leak from the left, white flash all over ...)
+        added = np.mean([np.clip(colour[k].astype(np.float32) - colour[i - 1].astype(np.float32), 0, None)
+                         for k in range(i, j)], axis=0)
+        rgb = added.reshape(-1, 3).mean(axis=0)[::-1]
+        rgb = rgb / max(1.0, float(rgb.max())) * 255
+        strength = added.sum(axis=2)
+        h, w = strength.shape
+        thirds = {"left": strength[:, : w // 3].mean(), "right": strength[:, -w // 3:].mean(),
+                  "top": strength[: h // 3].mean(), "bottom": strength[-h // 3:].mean()}
+        side = max(thirds, key=thirds.get)
+        if thirds[side] < 1.3 * float(strength.mean()):
+            side = "all"
+        out.append({"a": i, "b": j, "rise": round(peak - base), "color": "#{:02X}{:02X}{:02X}".format(*(int(v) for v in rgb)),
+                    "side": side})
+        i = j
+    return out
+
+
+def _photo_area(canvas: np.ndarray) -> float:
+    """Share of a frame covered by photo-like content: textured areas in big blocks. Text strokes and flat panels on a plain
+    screen are thin or smooth and do not count. Used so a photo collage on black is never read as a 'plain screen'."""
+    small = cv2.resize(canvas, (270, 480), interpolation=cv2.INTER_AREA)
+    g = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    mean = cv2.blur(g, (5, 5))
+    std = np.sqrt(np.maximum(cv2.blur(g * g, (5, 5)) - mean * mean, 0))
+    tex = (std > 6).astype(np.uint8)
+    tex = cv2.morphologyEx(tex, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    tex = cv2.morphologyEx(tex, cv2.MORPH_OPEN, np.ones((11, 11), np.uint8))  # thin text bands go, photo blocks stay
+    return float(tex.mean())
+
+
 def _reveals(gray: np.ndarray, ha: int, hb: int, a: int, fps: float, mapper: "_Mapper") -> list[dict[str, Any]]:
     """Boxes that come into view during a shot and then stay: photos that fade / slide / pop into the slots of a
     collage, photo strip or grid, stickers, text boxes. A one-frame jump is caught by the pop-in check too; this one
@@ -225,6 +326,7 @@ def _reveals(gray: np.ndarray, ha: int, hb: int, a: int, fps: float, mapper: "_M
         return []
     pk = np.array(peaks)
     nearest = pk[np.abs(depart[..., None] - pk).argmin(axis=-1)]
+    final_edges = _edges(final)
     for t0 in peaks:
         mask = (changed & (nearest == t0)).astype(np.uint8)
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
@@ -242,12 +344,80 @@ def _reveals(gray: np.ndarray, ha: int, hb: int, a: int, fps: float, mapper: "_M
             before = seg[0][sel]
             if float(final[sel].mean()) < float(before.mean()) - 15:
                 continue  # something dimming / fading OUT (a title card going dark) is not an entry
+            if float(final_edges[y:y + bh, x:x + bw].mean()) < REVEAL_MIN_EDGES:
+                continue  # a soft glow (light leak) drifting in: no outlines, so not a photo, sticker or text box
             found.append({
                 "t_in_shot": _r((ha + max(0, begin - 1) - a) / fps), "settled_in_shot": _r((ha + end - a) / fps),
                 "box": mapper.box(x / w, y / h, bw / w, bh / h), "area_pct": _r(area / (h * w) * 100, 1),
                 # empty slot = most of it was one flat colour (a black / white placeholder) before the photo came
                 "before": "empty" if float((np.abs(before - np.median(before)) < 20).mean()) > 0.7 else "other picture",
                 "_frame": ha + min(L - 1, end + 1),
+            })
+    found.sort(key=lambda r: (r["t_in_shot"], r["box"][1], r["box"][0]))
+    return found[:MAX_REVEALS]
+
+
+BUILD_EMPTY_SHARE = 0.5        # a shot that starts with at least this much empty (flat) screen may be a collage filling up
+BUILD_MIN_AREA = 0.008         # a piece of a collage covers at least this share of the picture
+BUILD_STAY_SEC = 0.2           # a pixel counts as arrived when it stays picture for this long
+
+
+def _builds(gray: np.ndarray, ha: int, hb: int, a: int, fps: float, mapper: "_Mapper") -> list[dict[str, Any]]:
+    """A collage / photo pile built piece by piece on an empty screen (photos popping, fading or growing in one after
+    another), measured by when each area FIRST becomes picture and stays picture. Unlike `_reveals` this does not compare
+    with the shot's last frame, so it still works when the finished collage is covered later in the same shot (bands
+    sliding over it). Same result format as `_reveals`; [] when the shot does not start on an empty screen."""
+    seg = gray[ha:hb + 1]
+    L = len(seg)
+    if L < 8:
+        return []
+    bg = float(np.median(seg[0]))
+    if float((np.abs(seg[0] - bg) < 12).mean()) < BUILD_EMPTY_SHARE:
+        return []
+    k5 = np.ones((5, 5), np.uint8)
+
+    def picture(f: np.ndarray) -> np.ndarray:
+        m = cv2.blur(f, (3, 3))
+        std = np.sqrt(np.maximum(cv2.blur(f * f, (3, 3)) - m * m, 0))
+        tex = cv2.morphologyEx((std > 5).astype(np.uint8), cv2.MORPH_CLOSE, k5) > 0  # a photo's smooth sky still counts
+        return tex & (np.abs(f - bg) > 12)  # a soft glow over the empty screen has no texture
+
+    pic = np.stack([picture(f) for f in seg])
+    stay = max(3, int(round(BUILD_STAY_SEC * fps)))
+    run = np.cumsum(np.vstack([np.zeros((1, *pic.shape[1:]), np.int32), pic.astype(np.int32)]), axis=0)
+    end = np.minimum(np.arange(L) + stay, L)
+    stays = (run[end] - run[np.arange(L)]) == (end - np.arange(L))[:, None, None]
+    stays &= pic
+    arrived = stays.any(axis=0) & ~pic[0]  # what was there from the first frame is not an arrival
+    if not arrived.any():
+        return []
+    arrive = np.argmax(stays, axis=0)
+    h, w = seg[0].shape
+    hist = np.bincount(arrive[arrived], minlength=L).astype(np.float32)
+    smooth = np.convolve(hist, np.ones(3, np.float32), mode="same")
+    need = 0.4 * BUILD_MIN_AREA * h * w
+    peaks = [t for t in range(L) if smooth[t] >= need and smooth[t] == smooth[max(0, t - 3):t + 4].max()
+             and not (t and smooth[t - 1] == smooth[t])]
+    if not peaks:
+        return []
+    pk = np.array(peaks)
+    nearest = pk[np.abs(arrive[..., None] - pk).argmin(axis=-1)]
+    first_seen = np.argmax(pic, axis=0)  # the first frame a pixel shows anything (the start of its fade / grow)
+    found: list[dict[str, Any]] = []
+    for t0 in peaks:
+        mask = (arrived & (nearest == t0)).astype(np.uint8)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+        for c in range(1, count):
+            x, y, bw, bh, area = (int(v) for v in stats[c])
+            if area < BUILD_MIN_AREA * h * w or area < 0.55 * bw * bh or bw * bh > 0.5 * h * w:
+                continue
+            sel = labels == c
+            begin, settle = int(np.median(first_seen[sel])), int(np.median(arrive[sel]))
+            found.append({
+                "t_in_shot": _r((ha + begin - a) / fps), "settled_in_shot": _r((ha + max(begin, settle) - a) / fps),
+                "box": mapper.box(x / w, y / h, bw / w, bh / h), "area_pct": _r(area / (h * w) * 100, 1),
+                "before": "empty", "_frame": ha + min(L - 1, settle + stay),
             })
     found.sort(key=lambda r: (r["t_in_shot"], r["box"][1], r["box"][0]))
     return found[:MAX_REVEALS]
@@ -583,6 +753,18 @@ def analyze(path: str, crop: list[int] | None = None, start: float | None = None
     crop = [f[by:by + bh, bx:bx + bw] for f in small]
     gray = np.stack([cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in crop]).astype(np.float32)
 
+    # ── beat flashes / light-leak bursts: measured, then taken OUT of the signal (the flash frames become a blend of the
+    # frames just before and just after it), so they are neither cuts nor pop-ins nor reveals, and a flash during a fade-in
+    # is no dip to black. The design adds them back as light (design.add_pulses)
+    pulses = _pulses(gray, crop, fps)
+    flash_ends = {p["b"] for p in pulses} | {p["b"] + 1 for p in pulses}
+    for p in pulses:
+        a0, b0 = p["a"] - 1, p["b"]
+        for k in range(p["a"], p["b"]):
+            wgt = (k - a0) / (b0 - a0)
+            gray[k] = gray[a0] * (1 - wgt) + gray[b0] * wgt
+            crop[k] = (crop[a0].astype(np.float32) * (1 - wgt) + crop[b0].astype(np.float32) * wgt).astype(np.uint8)
+
     Y = gray.mean(axis=(1, 2))
     D = np.zeros(n, np.float32)
     C = np.zeros(n, np.float32)
@@ -687,6 +869,9 @@ def analyze(path: str, crop: list[int] | None = None, start: float | None = None
                 continue
             fh, fw = mask.shape
             x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+            if i in flash_ends and (x1 - x0) * (y1 - y0) > 0.4 * fw * fh:
+                continue  # the frame right after a flash: what changed during the flash, plus leftover light
+            # (several things at once, measured as one giant box)
             pops.append({"frame": i, "box": mapper.box(x0 / fw, y0 / fh, (x1 - x0) / fw, (y1 - y0) / fh),
                          "area_pct": _r(C[i] * 100, 1)})
 
@@ -748,7 +933,11 @@ def analyze(path: str, crop: list[int] | None = None, start: float | None = None
         hold_a = min(b - 1, a + int(round(fade_in * fps)))
         hold_b = max(hold_a, b - 1 - int(round(fade_out * fps)))
         shot_pops = [p for p in pops if a < p["frame"] < b]
-        reveals = [r for r in _reveals(gray, hold_a, hold_b, a, fps, mapper)
+        found_reveals = _reveals(gray, hold_a, hold_b, a, fps, mapper)
+        built = _builds(gray, hold_a, hold_b, a, fps, mapper)
+        if len(built) > len(found_reveals):  # a collage filling up an empty screen (and maybe covered later)
+            found_reveals = built
+        reveals = [r for r in found_reveals
                    # a one-frame pop-in of the same box is already listed under pops
                    if not any(_iou(r["box"], p["box"]) > 0.5 and abs((p["frame"] - a) / fps - r["t_in_shot"]) < 0.25
                               for p in shot_pops)]
@@ -808,6 +997,14 @@ def analyze(path: str, crop: list[int] | None = None, start: float | None = None
 
     # ── pass 2: key frames at a readable size (content area only)
     want: dict[int, None] = {}
+    # the time grid: the whole video every `step` s, so Claude sees the ORDER things arrive and how they move (slides,
+    # wipes, a collage filling up photo by photo), not only each shot's first / middle / last frame
+    slots = TIMELINE_COLS * TIMELINE_ROWS * TIMELINE_SHEETS
+    step = max(TIMELINE_MIN_STEP, (end_n - start) / fps / slots)
+    timeline = sorted({min(end_n - 1, start + int(round(k * step * fps))) for k in range(slots)
+                       if start + k * step * fps < end_n})
+    for f in timeline:
+        want[f] = None
     for sh in shots:
         ha, hb = sh["hold"]
         for f in (ha, (ha + hb) // 2, hb, *sh["_pop_frames"][:MAX_POP_TILES]):
@@ -917,6 +1114,7 @@ def analyze(path: str, crop: list[int] | None = None, start: float | None = None
         rows.append(np.vstack([head, body, np.zeros((6, body.shape[1], 3), np.uint8)]))
     for s in range(0, min(len(rows), ROWS_PER_SHEET * MAX_SHEETS), ROWS_PER_SHEET):
         images.append((f"sheet_{s // ROWS_PER_SHEET + 1}.jpg", _jpeg(np.vstack(rows[s:s + ROWS_PER_SHEET]))))
+    images += _timeline_sheets(timeline, big, fps)
 
     # close-up of the overlay (title) over the darkest-background shot it is on, so Claude can read the fonts
     if overlays and closeup_frame is not None:
@@ -934,8 +1132,9 @@ def analyze(path: str, crop: list[int] | None = None, start: float | None = None
         if f is None:
             continue
         canvas = _to_canvas(f, mapper)
-        # a photo wall is not a plain screen: its "panels" would only be tiles and the not-yet-filled black part
-        boxes = None if sh.get("grid") else _layout_boxes(canvas)
+        # a photo wall / collage is not a plain screen: its "panels" would only be tiles and the not-yet-filled black part
+        # (Claude drew them as grey and blue rectangles over the photos)
+        boxes = None if sh.get("grid") or _photo_area(canvas) > PHOTO_AREA_PLAIN else _layout_boxes(canvas)
         if boxes is not None:
             sh["layout"] = boxes
         images.append((f"frame_shot{sh['n']}.jpg", _jpeg(cv2.resize(canvas, (540, 960), interpolation=cv2.INTER_AREA))))
@@ -945,7 +1144,7 @@ def analyze(path: str, crop: list[int] | None = None, start: float | None = None
             sh.pop(key, None)
     stickers = [(o["sticker"], o.pop("_sticker_png")) for o in overlays if "_sticker_png" in o]
     measurements = {
-        "version": 1,
+        "version": MEASURE_VERSION,
         "source": {"width": src_w, "height": src_h, "fps": _r(fps, 3), "frames": n, "duration": _r(duration)},
         "trim": {"start": _r(skip / fps), "end": _r((skip + n) / fps)} if skip or stop is not None else None,
         "content_box": {"x": box_src[0], "y": box_src[1], "w": box_src[2], "h": box_src[3], "aspect": _r(mapper.aspect, 3),
@@ -959,9 +1158,41 @@ def analyze(path: str, crop: list[int] | None = None, start: float | None = None
         "cut_off_tail_sec": _r((n - end_n) / fps) if end_n < n else 0.0,
         "shots": shots,
         "overlays": overlays,
+        "beat_flashes": _flash_summary(pulses, start, end_n, fps),
         "usable_duration": _r(sum(s["duration"] for s in shots if not s["promo"])),
     }
     return Result(measurements=measurements, images=images, source_frame=source_frame, stickers=stickers)
+
+
+def _flash_summary(pulses: list[dict[str, Any]], start: int, end_n: int, fps: float) -> list[dict[str, Any]]:
+    """The beat flashes for the design: [{"t", "length", "strength" (0..1), "color", "side"}], seconds like the shots."""
+    out = []
+    for p in pulses:
+        if start <= p["a"] < end_n:
+            out.append({"t": _r(p["a"] / fps), "length": _r((p["b"] - p["a"]) / fps),
+                        "strength": _r(min(1.0, p["rise"] / 110), 2), "color": p["color"], "side": p["side"]})
+    return out
+
+
+def _timeline_sheets(frames: list[int], big: dict[int, np.ndarray], fps: float) -> list[tuple[str, bytes]]:
+    """The whole video on a fixed time grid (8 x 4 small tiles per sheet, time on every tile, read left to right, top to
+    bottom), like rea-video's survey: the ORDER things appear, slides / wipes / pops and the rhythm are visible here."""
+    tiles = []
+    for f in frames:
+        img = big.get(f)
+        tile = _fit_tile(img, TIMELINE_TILE_W, TIMELINE_TILE_H) if img is not None \
+            else np.zeros((TIMELINE_TILE_H, TIMELINE_TILE_W, 3), np.uint8)
+        _label(tile, f"{f / fps:.2f}s", scale=0.42)
+        tiles.append(np.pad(tile, ((0, 3), (0, 3), (0, 0))))
+    per = TIMELINE_COLS * TIMELINE_ROWS
+    out = []
+    for s in range(0, len(tiles), per):
+        chunk = tiles[s:s + per]
+        used_rows = -(-len(chunk) // TIMELINE_COLS)
+        chunk += [np.full_like(chunk[0], 24)] * (used_rows * TIMELINE_COLS - len(chunk))
+        rows = [np.hstack(chunk[r * TIMELINE_COLS:(r + 1) * TIMELINE_COLS]) for r in range(used_rows)]
+        out.append((f"timeline_{s // per + 1}.jpg", _jpeg(np.vstack(rows), 84)))
+    return out
 
 
 def _hex(bgr: np.ndarray) -> str:

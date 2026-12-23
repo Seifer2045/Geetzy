@@ -19,7 +19,7 @@ const config: Config = {
         ok: '#2BD97C',
         danger: '#FF5C5C',
       },
-      fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['var(--font-inter)', 'Inter', 'system-ui', 'sans-serif'] },
       backgroundImage: {
         brand: 'linear-gradient(135deg, #FF4D8D 0%, #C04CF0 50%, #7C5CFF 100%)',
       },

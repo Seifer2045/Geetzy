@@ -1,31 +1,53 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { requireAdmin } from '@/lib/auth';
 import { db } from '@/lib/supabase/admin';
 import { dateTime } from '@/lib/format';
 import { AnalyzerUpload } from '@/components/AnalyzerUpload';
 import { clock, type AnalysisStatus, type SuggestedForm } from '@/lib/analyzer';
+import { keyset, pageOf, readPage } from '@/lib/pagination';
+import { Pager } from '@/components/Pager';
+import { SkelTable } from '@/components/Skeleton';
+
+type SP = { cursor?: string; dir?: string; size?: string };
 
 const PILL: Record<AnalysisStatus, string> = {
   queued: 'text-gold border-gold/40', running: 'text-violet border-violet/50', ready: 'text-ok border-ok/40', error: 'text-danger border-danger/40',
 };
 
-export default async function AnalyzerPage() {
+export default async function AnalyzerPage({ searchParams }: { searchParams: Promise<SP> }) {
   await requireAdmin();
-  const { data, error } = await db().from('video_analyses')
-    .select('id,status,stage,file_name,duration_sec,trim_start,trim_end,bpm,form,validation_errors,created_at')
-    .order('created_at', { ascending: false }).limit(50);
-  const missingTable = !!error && /video_analyses/.test(error.message);
-  const missingColumns = !!error && !missingTable && /column|trim_|source_duration/.test(error.message);
-  if (error && !missingTable && !missingColumns) throw new Error(error.message);
-  const rows = data ?? [];
-
+  const sp = await searchParams;
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">Video analyzer</h1>
         <p className="text-sm text-ink-muted">Reverse engineer a video into a ready-to-use template.</p>
       </div>
+      <AnalyzerUpload />
+      <Suspense key={JSON.stringify(sp)} fallback={<SkelTable rows={6} cols={5} />}>
+        <AnalysisList sp={sp} />
+      </Suspense>
+    </div>
+  );
+}
 
+type Row = {
+  id: string; status: string; stage: string | null; file_name: string | null; duration_sec: number | null; trim_start: number | null;
+  trim_end: number | null; bpm: number | null; form: unknown; validation_errors: unknown; created_at: string;
+};
+
+async function AnalysisList({ sp }: { sp: SP }) {
+  const page = readPage(sp);
+  const { data, error } = await keyset(db().from('video_analyses')
+    .select('id,status,stage,file_name,duration_sec,trim_start,trim_end,bpm,form,validation_errors,created_at'), page);
+  const missingTable = !!error && /video_analyses/.test(error.message);
+  const missingColumns = !!error && !missingTable && /column|trim_|source_duration/.test(error.message);
+  if (error && !missingTable && !missingColumns) throw new Error(error.message);
+  const { rows, newer, older, first } = pageOf(data as Row[] | null, page);
+
+  return (
+    <div className="space-y-3">
       {missingTable && (
         <p className="card p-4 text-sm text-danger">
           Run the Supabase migration <code>20261202000000_video_analyzer.sql</code> first (see docs/ADMIN_SETUP.md).
@@ -37,8 +59,6 @@ export default async function AnalyzerPage() {
           Run the Supabase migration <code>20261204000000_analyzer_link_trim.sql</code> first (trim + crop).
         </p>
       )}
-
-      <AnalyzerUpload />
 
       <section className="card overflow-x-auto">
         <table className="w-full min-w-[640px]">
@@ -82,6 +102,7 @@ export default async function AnalyzerPage() {
           </tbody>
         </table>
       </section>
+      <Pager path="/analyzer" newer={newer} older={older} first={first} size={page.size} shown={rows.length} noun="videos" />
     </div>
   );
 }

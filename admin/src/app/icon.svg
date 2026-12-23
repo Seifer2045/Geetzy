@@ -1,11 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FF4D8D"/>
-      <stop offset="0.5" stop-color="#C04CF0"/>
-      <stop offset="1" stop-color="#7C5CFF"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="14" fill="url(#g)"/>
-  <text x="32" y="44" font-family="Inter, Arial, sans-serif" font-size="36" font-weight="800" fill="#fff" text-anchor="middle">G</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs><linearGradient id="gBg" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1C1233"/><stop offset="1" stop-color="#0A0712"/></linearGradient><radialGradient id="gHalo" cx="256" cy="262" r="230" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#B44CF0" stop-opacity="0.34"/><stop offset="0.6" stop-color="#7C5CFF" stop-opacity="0.10"/><stop offset="1" stop-color="#7C5CFF" stop-opacity="0"/></radialGradient><linearGradient id="gMark" x1="150" y1="128" x2="372" y2="392" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4D8D"/><stop offset="0.5" stop-color="#C04CF0"/><stop offset="1" stop-color="#7C5CFF"/></linearGradient></defs>
+<rect id="bg" width="512" height="512" rx="116" fill="url(#gBg)"/>
+<rect id="halo" width="512" height="512" rx="116" fill="url(#gHalo)"/>
+<path id="g-ring" d="M343.69 177.04 A118 118 0 1 0 374 256 L 330 256" fill="none" stroke="url(#gMark)" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+<rect id="bar-1" x="262" y="210" width="24" height="92" rx="12" fill="#FFFFFF"/>
+<rect id="bar-2" x="224" y="226" width="24" height="60" rx="12" fill="#FFFFFF"/>
+<rect id="bar-3" x="186" y="238" width="24" height="36" rx="12" fill="#FFFFFF"/>
+<path id="spark" d="M392 190 C393.68 198.96 397.04 202.32 406 204 C397.04 205.68 393.68 209.04 392 218 C390.32 209.04 386.96 205.68 378 204 C386.96 202.32 390.32 198.96 392 190 Z" fill="#FFC857"/>
 </svg>

@@ -1,0 +1,127 @@
+{
+ "duration": 45.0,
+ "music_offset": 0.9,
+ "scenes": [
+  {
+   "id": "S1",
+   "name": "Gift panic",
+   "start": 0.0,
+   "end": 5.0
+  },
+  {
+   "id": "S2",
+   "name": "The twist",
+   "start": 5.0,
+   "end": 9.0
+  },
+  {
+   "id": "S3",
+   "name": "Meet Geetzy",
+   "start": 9.0,
+   "end": 12.0
+  },
+  {
+   "id": "S4",
+   "name": "Template, photos, name",
+   "start": 12.0,
+   "end": 20.0
+  },
+  {
+   "id": "S5",
+   "name": "AI song or own song",
+   "start": 20.0,
+   "end": 28.0
+  },
+  {
+   "id": "S6",
+   "name": "No editing hassle",
+   "start": 28.0,
+   "end": 33.0
+  },
+  {
+   "id": "S7",
+   "name": "Birthday reveal",
+   "start": 33.0,
+   "end": 40.0
+  },
+  {
+   "id": "S8",
+   "name": "Share",
+   "start": 40.0,
+   "end": 42.0
+  },
+  {
+   "id": "S9",
+   "name": "End card",
+   "start": 42.0,
+   "end": 45.0
+  }
+ ],
+ "vo": [
+  {
+   "line": 0,
+   "from_word": 0,
+   "at": 0.35
+  },
+  {
+   "line": 1,
+   "from_word": 0,
+   "at": 5.25
+  },
+  {
+   "line": 2,
+   "from_word": 0,
+   "at": 9.6
+  },
+  {
+   "line": 3,
+   "from_word": 0,
+   "at": 12.4
+  },
+  {
+   "line": 3,
+   "from_word": 6,
+   "at": 15.4
+  },
+  {
+   "line": 3,
+   "from_word": 9,
+   "at": 17.3
+  },
+  {
+   "line": 4,
+   "from_word": 0,
+   "at": 20.3
+  },
+  {
+   "line": 4,
+   "from_word": 7,
+   "at": 23.9
+  },
+  {
+   "line": 5,
+   "from_word": 0,
+   "at": 28.3
+  },
+  {
+   "line": 5,
+   "from_word": 7,
+   "at": 31.3
+  },
+  {
+   "line": 6,
+   "from_word": 0,
+   "at": 33.3
+  },
+  {
+   "line": 7,
+   "from_word": 0,
+   "at": 40.1
+  },
+  {
+   "line": 8,
+   "from_word": 0,
+   "at": 42.3
+  }
+ ]
+}

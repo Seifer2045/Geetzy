@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FlatList, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useT } from '@/i18n';
-import { colors, fonts, radius, spacing } from '@/theme';
+import { colors, fonts, radius, scaledSize, spacing, useLayout } from '@/theme';
 import { AppText } from './AppText';
 import { BottomSheet } from './BottomSheet';
 import { Icon } from './Icon';
@@ -20,7 +20,8 @@ type Props<T extends string | number> = {
   style?: StyleProp<ViewStyle>;
 };
 
-const ROW_H = 50;
+/** Option row height at normal font size; grows with the font (it stays fixed per render, so getItemLayout is right). */
+const ROW_BASE_H = 50;
 
 /**
  * Dropdown field in the same glass style as Input. Tap -> bottom sheet with the options (current one ticked, scrolled into view).
@@ -31,6 +32,7 @@ export const Select = <T extends string | number>({ label, title, placeholder, v
   const selected = options.find((o) => o.value === value);
   const selectedIndex = Math.max(0, options.findIndex((o) => o.value === value));
   const close = () => setOpen(false);
+  const ROW_H = scaledSize(ROW_BASE_H, useLayout().fontScale, 1.3);
 
   return (
     <View style={[styles.wrap, style]}>
@@ -49,7 +51,7 @@ export const Select = <T extends string | number>({ label, title, placeholder, v
         <Icon name="chevronDown" size={18} color={colors.muted} />
       </PressableScale>
 
-      <BottomSheet visible={open} onClose={close} title={title ?? label}>
+      <BottomSheet visible={open} onClose={close} title={title ?? label} scroll={false}>
         <FlatList
           data={options}
           keyExtractor={(o) => String(o.value)}
@@ -65,11 +67,11 @@ export const Select = <T extends string | number>({ label, title, placeholder, v
                   onChange(item.value);
                   close();
                 }}
-                style={[styles.row, on && styles.rowOn]}
+                style={[styles.row, { height: ROW_H }, on && styles.rowOn]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
               >
-                <AppText variant="body" color={on ? 'text' : 'textSecondary'} style={on ? styles.rowOnText : undefined}>
+                <AppText variant="body" color={on ? 'text' : 'textSecondary'} numberOfLines={1} style={[styles.rowText, on ? styles.rowOnText : undefined]}>
                   {item.label}
                 </AppText>
                 {on ? <Icon name="check" size={18} color={colors.pink} strokeWidth={2.4} /> : null}
@@ -85,7 +87,8 @@ export const Select = <T extends string | number>({ label, title, placeholder, v
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
   field: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 10,
     borderRadius: radius.lg - 2,
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
@@ -97,7 +100,6 @@ const styles = StyleSheet.create({
   },
   focused: { borderColor: 'rgba(255,77,141,0.6)', backgroundColor: 'rgba(255,77,141,0.06)' },
   row: {
-    height: ROW_H,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
@@ -105,5 +107,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   rowOn: { backgroundColor: 'rgba(255,77,141,0.12)' },
+  rowText: { flex: 1 },
   rowOnText: { fontFamily: fonts.semibold },
 });
