@@ -1,0 +1,37 @@
+# What EAS must NOT upload. When this file exists, EAS reads ONLY this file and no .gitignore at all,
+# so secrets are listed here again. Why it is needed: on Windows, EAS skips the .gitignore files inside
+# mobile/, backend/ and admin/ and uploaded 1.5 GB (mobile/android, backend/.venv, admin/.next).
+
+# Secrets (cloud builds get their values from EAS environment variables)
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+local.properties
+google-services.json
+GoogleService-Info.plist
+
+# The app build needs only mobile/
+/.git
+/.claude
+/.tmp_claude
+/.mcp.json
+/admin
+/backend
+/docs
+/marketing
+/supabase
+/Video
+
+# Made again on the build server
+node_modules
+/mobile/android
+/mobile/ios
+/mobile/.expo
+/mobile/dist
+/mobile/web-build
