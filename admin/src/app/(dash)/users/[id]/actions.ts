@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { assertAdmin, audit } from '@/lib/auth';
+import { stopPlan } from '@/lib/backend';
 import { db } from '@/lib/supabase/admin';
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
@@ -35,14 +36,14 @@ export async function grantAction(_prev: ActionState, form: FormData): Promise<A
 
   await audit(admin.id, 'user.grant', { type: 'user', id: userId }, { kind, amount, note });
   revalidatePath(`/users/${userId}`);
-  return { ok: true, message: kind === 'credits' ? `Added ${amount} free video(s).` : `Unlimited extended by ${amount} day(s).` };
+  return { ok: true, message: kind === 'credits' ? `Added ${amount} credits.` : `Unlimited extended by ${amount} day(s).` };
 }
 
 export async function resetGrantAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const admin = await assertAdmin('super');
   const userId = uuid.safeParse(form.get('userId'));
   if (!userId.success) return { error: 'Bad user id.' };
-  const { error } = await db().from('profiles').update({ free_credits: 0, unlimited_until: null }).eq('id', userId.data);
+  const { error } = await db().rpc('admin_clear_credits', { p_user: userId.data });
   if (error) return { error: error.message };
   await audit(admin.id, 'user.clear_credits', { type: 'user', id: userId.data });
   revalidatePath(`/users/${userId.data}`);
@@ -54,6 +55,10 @@ export async function blockAction(_prev: ActionState, form: FormData): Promise<A
   const userId = uuid.safeParse(form.get('userId'));
   if (!userId.success) return { error: 'Bad user id.' };
   const block = form.get('block') === '1';
+  if (block) {
+    const planError = await stopPlan(userId.data);
+    if (planError) return { error: planError };
+  }
   const { error } = await db()
     .from('profiles')
     .update({ blocked_at: block ? new Date().toISOString() : null })
@@ -113,6 +118,9 @@ export async function deleteUserAction(_prev: ActionState, form: FormData): Prom
   if (String(form.get('confirm') ?? '').trim().toLowerCase() !== (profile.email ?? id).toLowerCase()) {
     return { error: 'Confirmation text does not match.' };
   }
+
+  const planError = await stopPlan(id); // before anything is deleted
+  if (planError) return { error: planError };
 
   try {
     await removeUserFiles(id);

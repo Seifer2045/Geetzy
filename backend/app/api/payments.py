@@ -21,9 +21,10 @@ def verify_payment(body: VerifyPaymentInput, user: AuthUser = Depends(current_us
     if row["status"] != "preview_ready":
         raise HTTPException(409, tr("The video is not ready yet.", "वीडियो अभी तैयार नहीं है।"))
     ensure_active(user)
+    # With credits every new gift is prepaid and never comes here: an unpaid one is from before, so it unlocks free.
     # A free template (custom price 0), or the whole app is free for now (FREE_FOR_ALL): unlock without a purchase and
     # without using the user's free credits or vouchers.
-    if get_settings().free_for_all or int(row.get("price_inr") or 0) == 0:
+    if get_settings().free_for_all or get_settings().credits_mode == "on" or int(row.get("price_inr") or 0) == 0:
         pipeline.mark_paid(row, provider="free", purchase_token=None, amount_inr=0)
         return to_gift(own_gift(body.gift_id, user))
     # Admin-granted free videos / unlimited plan: skip payment.

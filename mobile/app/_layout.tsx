@@ -90,6 +90,7 @@ export default function RootLayout() {
                 <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
                 <Stack.Screen name="create" />
                 <Stack.Screen name="notifications" />
+                <Stack.Screen name="plan" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
               </Stack>
               {showSplash ? <AnimatedSplash onDone={onSplashDone} onReady={hideNative} /> : null}
             </View>

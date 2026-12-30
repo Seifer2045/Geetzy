@@ -19,7 +19,7 @@ const hi: typeof en = {
   notifications: 'नोटिफ़िकेशन',
   notificationsUnread: (n) => `नोटिफ़िकेशन, ${n} बिना पढ़े`,
   heroLabel: 'गाने वाला गिफ़्ट बनाएँ',
-  heroPill: 'नया · ₹49 में गिफ़्ट',
+  heroPill: 'नया',
   heroTitle: 'एक गाने से\nउनका दिन बनाएँ',
   createNow: 'अभी बनाएँ',
   occasions: 'मौके',

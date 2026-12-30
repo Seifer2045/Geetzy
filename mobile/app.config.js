@@ -25,6 +25,8 @@ function checkStoreBuild() {
   if (!STORE_PROFILES.includes(profile)) return;
   const problems = REQUIRED.filter((k) => !process.env[k]);
   if (process.env.EXPO_PUBLIC_USE_MOCK !== 'false') problems.push('EXPO_PUBLIC_USE_MOCK must be "false"');
+  // Google Play asks for its own billing for digital credits: a Razorpay build must never reach the Play Console.
+  if ((process.env.EXPO_PUBLIC_BILLING || 'off') !== 'off') problems.push('EXPO_PUBLIC_BILLING must be off for Google Play');
   if ((process.env.EXPO_PUBLIC_API_URL || '').startsWith('http://')) problems.push('EXPO_PUBLIC_API_URL must be https');
   if (!googleServicesFile()) problems.push('GOOGLE_SERVICES_JSON (push notifications)');
   if (problems.length) {

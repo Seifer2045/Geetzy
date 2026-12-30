@@ -45,6 +45,12 @@ export const shortDate = (iso: string) => {
 export const longDate = (day: number, month: number, year?: number | null) =>
   `${day} ${getT().format.months[month - 1] ?? ''}${year ? ` ${year}` : ''}`;
 
+/** "4 January" / "4 जनवरी" (payment dates). */
+export const dayMonth = (iso: string) => {
+  const d = new Date(iso);
+  return longDate(d.getDate(), d.getMonth() + 1);
+};
+
 /** Days left until `iso` (at least 1 while it has not passed). */
 export const daysLeft = (iso: string, now = Date.now()) => Math.max(1, Math.ceil((new Date(iso).getTime() - now) / 86_400_000));
 

@@ -6,6 +6,8 @@ const facebookAppId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID ?? '';
 export const env = {
   useMock: process.env.EXPO_PUBLIC_USE_MOCK !== 'false',
   apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000',
+  /** Credits + Razorpay plan. Only the test build / website APK sets it; Google Play builds leave it off (app.config.js). */
+  credits: process.env.EXPO_PUBLIC_BILLING === 'razorpay',
   supabaseUrl,
   supabaseAnonKey,
   googleWebClientId,

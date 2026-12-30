@@ -18,7 +18,6 @@ export function CategorySortable({ cats, canDelete }: { cats: CategoryRow[]; can
                 style={{ background: `linear-gradient(135deg, ${c.color_from}, ${c.color_to})` }}
               >{c.emoji}</span>
               <span className="font-semibold">{c.name}</span>
-              <span className="pill text-ink-muted">{c.output_type === 'image' ? 'Photo' : 'Video'}</span>
               {!c.is_active && <span className="pill text-ink-faint">Hidden</span>}
               <span className="ml-auto text-xs text-ink-muted">Edit ▾</span>
             </summary>

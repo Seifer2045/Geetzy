@@ -28,7 +28,7 @@ type Props = {
 export const TemplateCard = memo(({ template, width, height, onPress, selected }: Props) => {
   const t = useT();
   const mediaH = height ?? Math.round(width * TEMPLATE_ASPECT);
-  const video = template.previewType !== 'image' && template.previewUrl?.startsWith('http') ? template.previewUrl : null;
+  const video = template.previewUrl?.startsWith('http') ? template.previewUrl : null;
   const peek = usePeek(template.id, !!video);
   const live = peek.playing;
   const photos = template.photosMin === template.photosMax ? `${template.photosMax}` : `${template.photosMin}–${template.photosMax}`;
@@ -49,7 +49,7 @@ export const TemplateCard = memo(({ template, width, height, onPress, selected }
       <View style={[styles.media, { height: mediaH }, selected && styles.selected]}>
         <PreviewMedia
           colors={template.colors}
-          posterUri={template.thumbUrl ?? (template.previewType === 'image' ? template.previewUrl : null)}
+          posterUri={template.thumbUrl ?? null}
           videoUri={video}
           playing={live}
           cache

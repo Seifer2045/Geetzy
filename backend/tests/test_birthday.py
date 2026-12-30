@@ -77,7 +77,7 @@ def _create(monkeypatch, movie, **body):
     monkeypatch.setattr(gifts, "own_gift", lambda gid, u: {"id": gid})
     monkeypatch.setattr(gifts, "to_gift", lambda r: r)
     inp = CreateGiftInput(template_id="T", recipient_name="Priya", sender_name="Rahul", photo_paths=["u1/a.jpg"], **body)
-    return gifts.create_gift(inp, AuthUser(id="u1", email=None)), sent
+    return gifts.create_gift(inp, AuthUser(id="u1", email=None), credits=False), sent
 
 
 def test_a_date_template_needs_a_valid_date_other_templates_ignore_it(monkeypatch):

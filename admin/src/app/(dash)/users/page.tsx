@@ -12,7 +12,7 @@ type Props = { searchParams: Promise<SP> };
 
 type UserRow = {
   id: string; email: string | null; full_name: string | null; phone: string | null; created_at: string;
-  free_credits: number; unlimited_until: string | null; blocked_at: string | null;
+  unlimited_until: string | null; blocked_at: string | null;
 };
 
 export default async function UsersPage({ searchParams }: Props) {
@@ -52,9 +52,17 @@ async function UsersTable({ sp, q, filter }: { sp: SP; q: string; filter: string
   // "estimated" = an exact count for small results and Postgres' own estimate for very big ones (never a slow full count).
   let query = db()
     .from('profiles')
-    .select('id,email,full_name,phone,created_at,free_credits,unlimited_until,blocked_at', { count: 'estimated' });
+    .select(
+      // The empty embed is only there to filter on the wallet; it adds no data.
+      `id,email,full_name,phone,created_at,unlimited_until,blocked_at${filter === 'credits' ? ',credit_wallets()' : ''}` as 'id,email,full_name,phone,created_at,unlimited_until,blocked_at',
+      { count: 'estimated' },
+    );
   if (q) query = query.or(`email.ilike.%${q}%,full_name.ilike.%${q}%,phone.ilike.%${q}%`);
-  if (filter === 'credits') query = query.or(`free_credits.gt.0,unlimited_until.gt.${now.toISOString()}`);
+  if (filter === 'credits') {
+    query = query
+      .or('plan_credits.gt.0,bonus_credits.gt.0', { referencedTable: 'credit_wallets' })
+      .or(`credit_wallets.not.is.null,unlimited_until.gt.${now.toISOString()}`);
+  }
   if (filter === 'blocked') query = query.not('blocked_at', 'is', null);
 
   const { data, error, count } = await keyset(query, page);
@@ -68,6 +76,16 @@ async function UsersTable({ sp, q, filter }: { sp: SP; q: string; filter: string
     const res = await db().rpc('admin_user_video_counts', { p_ids: rows.map((r) => r.id) });
     if (res.error) countsOk = false; // migration 20261224000000_admin_speed.sql not applied yet
     for (const c of (res.data ?? []) as { user_id: string; videos: number; paid: number }[]) counts.set(c.user_id, c);
+  }
+
+  const credits = new Map<string, number>();
+  if (rows.length) {
+    // Empty before migration 20261228000000_credits.sql.
+    const { data: wallets } = await db().from('credit_wallets').select('user_id,plan_credits,plan_expires_at,bonus_credits').in('user_id', rows.map((r) => r.id));
+    for (const w of wallets ?? []) {
+      const planLive = !w.plan_expires_at || new Date(w.plan_expires_at).getTime() > now.getTime();
+      credits.set(w.user_id, w.bonus_credits + (planLive ? w.plan_credits : 0));
+    }
   }
 
   return (
@@ -102,7 +120,7 @@ async function UsersTable({ sp, q, filter }: { sp: SP; q: string; filter: string
                     )}
                   </td>
                   <td className="td">
-                    {unlimited ? <span className="pill text-gold">Unlimited</span> : u.free_credits > 0 ? u.free_credits : '—'}
+                    {unlimited ? <span className="pill text-gold">Unlimited</span> : credits.get(u.id) ? num(credits.get(u.id)) : '—'}
                   </td>
                   <td className="td">
                     {u.blocked_at ? <span className="pill border-danger/40 text-danger">Blocked</span> : <span className="pill text-ok">Active</span>}

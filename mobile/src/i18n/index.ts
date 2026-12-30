@@ -1,5 +1,6 @@
 import { useSettings, type AppLanguage } from '@/store/settings';
 import auth from './messages/auth';
+import billing from './messages/billing';
 import catalog from './messages/catalog';
 import common from './messages/common';
 import components from './messages/components';
@@ -28,6 +29,7 @@ export type { AppLanguage } from '@/store/settings';
  */
 const build = (l: AppLanguage) => ({
   auth: auth[l],
+  billing: billing[l],
   catalog: catalog[l],
   common: common[l],
   components: components[l],

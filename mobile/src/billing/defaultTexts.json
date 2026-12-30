@@ -1,0 +1,36 @@
+{
+  "en": {
+    "trial": {
+      "badge": "WELCOME OFFER",
+      "title": "Keep making songs they’ll never forget",
+      "subtitle": "You’ve used your free video. Start with a trial."
+    },
+    "monthly": {
+      "badge": "{videos} VIDEOS A MONTH",
+      "title": "A song video for every special day",
+      "subtitle": "You need {cost} credits for one video."
+    },
+    "benefits": [
+      "HD videos without a watermark",
+      "Every template, every song style",
+      "Unused credits carry over"
+    ]
+  },
+  "hi": {
+    "trial": {
+      "badge": "वेलकम ऑफ़र",
+      "title": "यादगार गाने बनाते रहिए",
+      "subtitle": "आपका फ़्री वीडियो बन चुका है। ट्रायल से शुरू करें।"
+    },
+    "monthly": {
+      "badge": "हर महीने {videos} वीडियो",
+      "title": "हर ख़ास दिन के लिए एक गाना",
+      "subtitle": "एक वीडियो में {cost} क्रेडिट लगते हैं।"
+    },
+    "benefits": [
+      "बिना वॉटरमार्क के HD वीडियो",
+      "हर टेम्पलेट, हर तरह का गाना",
+      "बचे हुए क्रेडिट जुड़ते रहते हैं"
+    ]
+  }
+}

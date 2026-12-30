@@ -10,7 +10,7 @@ export type TemplateRow = {
   song_mode: string; status: string;
 };
 
-export function TemplateSortable({ rows, isImage }: { rows: TemplateRow[]; isImage: boolean }) {
+export function TemplateSortable({ rows }: { rows: TemplateRow[] }) {
   return (
     <SortableList
       onSave={reorderTemplates}
@@ -25,7 +25,7 @@ export function TemplateSortable({ rows, isImage }: { rows: TemplateRow[]; isIma
               <Link href={`/templates/${t.id}`} className="block truncate font-semibold hover:underline">{t.name}</Link>
               <p className="text-xs text-ink-muted">
                 {t.id} · {t.price === 0 ? 'Free' : `₹${t.price}`} · 9:16 · {t.photos_min === t.photos_max ? t.photos_min : `${t.photos_min}-${t.photos_max}`} photos
-                {!isImage && ` · song: ${t.song_mode}`} · {t.made_count} made
+                {` · song: ${t.song_mode}`} · {t.made_count} made
               </p>
             </div>
             {t.trending && <span className="pill text-gold">Trending</span>}

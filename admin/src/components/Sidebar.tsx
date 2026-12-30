@@ -8,8 +8,8 @@ type Item = { href: string; label: string; superOnly?: boolean };
 const ITEMS: Item[] = [
   { href: '/', label: 'Overview' },
   { href: '/users', label: 'Users' },
+  { href: '/pricing', label: 'Plans & pricing', superOnly: true },
   { href: '/templates', label: 'Video templates' },
-  { href: '/photo-templates', label: 'Photo templates' },
   { href: '/home-screen', label: 'Home screen' },
   { href: '/tags', label: 'Tags' },
   { href: '/categories', label: 'Categories' },

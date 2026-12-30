@@ -115,9 +115,6 @@ const Body = ({ t }: { t: Template }) => {
       </>
     );
   }
-  if (t.previewType === 'image') {
-    return <Image source={{ uri: url }} contentFit="contain" style={StyleSheet.absoluteFill} accessibilityLabel={tr.create.sample(t.name)} />;
-  }
   return <TemplateVideo uri={url} fallbackSec={t.durationSec} />;
 };
 

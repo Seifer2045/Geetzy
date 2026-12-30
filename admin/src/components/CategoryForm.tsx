@@ -5,7 +5,7 @@ import { saveCategory, deleteCategory, type CatState } from '@/app/(dash)/catego
 
 export type CategoryRow = {
   id: string; slug: string; name: string; emoji: string | null; color_from: string; color_to: string;
-  output_type: 'song_video' | 'image'; is_active: boolean;
+  is_active: boolean;
 };
 
 export function CategoryForm({ cat, canDelete }: { cat?: CategoryRow; canDelete?: boolean }) {
@@ -22,21 +22,10 @@ export function CategoryForm({ cat, canDelete }: { cat?: CategoryRow; canDelete?
         {cat && <input type="hidden" name="id" value={cat.id} />}
         <div className="md:col-span-2"><label className="label">Emoji</label>
           <input name="emoji" defaultValue={cat?.emoji ?? ''} className="input" maxLength={8} /></div>
-        <div className="md:col-span-3"><label className="label">Name</label>
+        <div className="md:col-span-5"><label className="label">Name</label>
           <input name="name" defaultValue={cat?.name} className="input" required /></div>
         <div className="md:col-span-2"><label className="label">Slug</label>
           <input name="slug" defaultValue={cat?.slug} className="input" required readOnly={!!cat} /></div>
-        <div className="md:col-span-2"><label className="label">Type</label>
-          {cat ? (
-            <><input type="hidden" name="output_type" value={cat.output_type} />
-              <div className="input opacity-70">{cat.output_type === 'image' ? 'Photo' : 'Video'}</div></>
-          ) : (
-            <select name="output_type" className="input" defaultValue="song_video">
-              <option value="song_video">Song video</option>
-              <option value="image">Photo (image)</option>
-            </select>
-          )}
-        </div>
         <div className="md:col-span-1"><label className="label">From</label>
           <input name="color_from" type="color" defaultValue={cat?.color_from ?? '#FF4D8D'} className="h-10 w-full rounded-lg bg-transparent" /></div>
         <div className="md:col-span-1"><label className="label">To</label>

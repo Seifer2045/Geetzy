@@ -16,26 +16,25 @@ export const maxDuration = 120; // Fix with AI (server action on this page) can 
 export default async function EditTemplate({ params, searchParams }: Props) {
   const admin = await requireAdmin();
   const { id } = await params;
-  const { data: t } = await db().from('templates').select('*').eq('id', decodeURIComponent(id)).maybeSingle();
+  const { data: t } = await db().from('templates').select('*').eq('id', decodeURIComponent(id)).eq('output_type', 'song_video').maybeSingle();
   if (!t) notFound();
 
   const [cats, tiers, layouts] = await Promise.all([
-    db().from('categories').select('id,name,emoji').eq('output_type', t.output_type).order('sort_order'),
+    db().from('categories').select('id,name,emoji').eq('output_type', 'song_video').order('sort_order'),
     db().from('price_tiers').select('id,price_inr').order('price_inr'),
-    db().from('layouts').select('id,name,kind,slots,photo_count').order('sort_order'),
+    db().from('layouts').select('id,name,slots,photo_count').eq('kind', 'video').order('sort_order'),
   ]);
-  const isImage = t.output_type === 'image';
   const studio: StudioStatus = {
     art_status: t.art_status, art_error: t.art_error, preview_status: t.preview_status, preview_error: t.preview_error,
     status: t.status, art_bg_url: templateMediaUrl(t.art_bg_path), preview_url: t.preview_url,
-    preview_type: isImage ? 'image' : 'video', sample_credits: sampleCredits(t.sample_photos, t.photos_max),
+    sample_credits: sampleCredits(t.sample_photos, t.photos_max),
     song_mode: t.song_mode, song_status: t.song_status, song_error: t.song_error,
     song_url: t.song_mode === 'fixed' ? templateMediaUrl(t.default_song_path) : null,
   };
 
   return (
     <div className="space-y-4">
-      <Link href={isImage ? '/photo-templates' : '/templates'} className="text-sm text-ink-muted hover:text-ink">← Back</Link>
+      <Link href="/templates" className="text-sm text-ink-muted hover:text-ink">← Back</Link>
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">{t.name}</h1>
         <p className="font-mono text-xs text-ink-faint">{t.id} · {t.made_count} made · {t.status}</p>
@@ -52,7 +51,6 @@ export default async function EditTemplate({ params, searchParams }: Props) {
         categories={cats.data ?? []}
         tiers={tiers.data ?? []}
         layouts={(layouts.data ?? []) as LayoutOption[]}
-        isImage={isImage}
         canDelete={admin.role === 'super'}
         studio={studio}
         songUrl={templateMediaUrl(t.default_song_path)}

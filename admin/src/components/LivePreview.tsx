@@ -6,7 +6,7 @@ import type { SlotShape } from './LayoutPicker';
 
 export type PreviewProps = {
   name: string; emoji: string; categoryName: string; colorFrom: string; colorTo: string;
-  slots: SlotShape[]; isImage: boolean; photosMin: number; photosMax: number; durationSec: number;
+  slots: SlotShape[]; photosMin: number; photosMax: number; durationSec: number;
   videoPrompt: string; price: number | null; originalPrice: number | null; bgUrl: string | null;
   songLabel: string; description: string; hasDesign?: boolean;
 };
@@ -15,7 +15,7 @@ const SAMPLE_PHOTO = ['#FF8FB1', '#9B7BFF', '#FFC857', '#59D0B5', '#7CB8FF'];
 
 /** Instant, client-only mock of the template (no credits). The real render is made by the "Generate preview" button. */
 export function LivePreview(p: PreviewProps) {
-  const sceneCount = p.isImage ? 1 : Math.max(1, p.photosMax);
+  const sceneCount = Math.max(1, p.photosMax);
   const [scene, setScene] = useState(0);
   const [play, setPlay] = useState(false);
   const current = Math.min(scene, sceneCount - 1);
@@ -29,8 +29,8 @@ export function LivePreview(p: PreviewProps) {
   const lines = p.videoPrompt.trim() ? fillExample(p.videoPrompt).split('\n').map((l) => l.trim()).filter(Boolean) : [];
   const headline = lines[0] || `Happy ${p.categoryName || 'Birthday'}, ${SAMPLE.name}!`;
   const closing = lines[1] || `With love, ${SAMPLE.sender}`;
-  const caption = p.isImage ? `For ${SAMPLE.name}, from ${SAMPLE.sender}` : current === 0 ? headline : current === sceneCount - 1 && sceneCount > 1 ? closing : '♪ ♪ ♪';
-  const slots = p.isImage ? p.slots : p.slots.slice(0, 1);
+  const caption = current === 0 ? headline : current === sceneCount - 1 && sceneCount > 1 ? closing : '♪ ♪ ♪';
+  const slots = p.slots.slice(0, 1);
   const sceneLen = p.durationSec / sceneCount;
 
   return (
@@ -45,13 +45,12 @@ export function LivePreview(p: PreviewProps) {
           <svg viewBox="0 0 108 192" className="absolute inset-0 h-full w-full" aria-hidden>
             {slots.map((s, i) => {
               const w = s.w * 108, h = s.h * 192, x = s.x * 108, y = s.y * 192;
-              const idx = p.isImage ? i : current;
               return (
                 <g key={i} transform={s.rotate ? `rotate(${s.rotate} ${x + w / 2} ${y + h / 2})` : undefined}>
                   <rect x={x - 1.2} y={y - 1.2} width={w + 2.4} height={h + 2.4} rx={(s.radius ?? 0.05) * Math.min(w, h) + 1.2} fill="#fff" />
-                  <rect x={x} y={y} width={w} height={h} rx={(s.radius ?? 0.05) * Math.min(w, h)} fill={SAMPLE_PHOTO[idx % SAMPLE_PHOTO.length]} />
+                  <rect x={x} y={y} width={w} height={h} rx={(s.radius ?? 0.05) * Math.min(w, h)} fill={SAMPLE_PHOTO[current % SAMPLE_PHOTO.length]} />
                   <text x={x + w / 2} y={y + h / 2} fontSize="7" fill="#fff" textAnchor="middle" dominantBaseline="middle" fontWeight="700">
-                    {p.isImage ? `Photo ${i + 1}` : `Photo ${current + 1}`}
+                    {`Photo ${current + 1}`}
                   </text>
                 </g>
               );
@@ -75,24 +74,20 @@ export function LivePreview(p: PreviewProps) {
           <p className="font-semibold">{p.name || 'Template name'}</p>
           <p className="text-xs text-ink-muted">{p.description || 'Short description shown in the app'}</p>
         </div>
-        {!p.isImage && (
-          <>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="btn-glass" onClick={() => setPlay((v) => !v)}>{play ? 'Pause' : '▶ Play scenes'}</button>
-              <span className="text-xs text-ink-muted">Scene {current + 1} of {sceneCount} · {sceneLen.toFixed(1)}s each · {p.durationSec}s total</span>
-            </div>
-            <div className="flex gap-1" role="tablist" aria-label="Scenes">
-              {Array.from({ length: sceneCount }).map((_, i) => (
-                <button key={i} type="button" role="tab" aria-selected={i === current} onClick={() => { setPlay(false); setScene(i); }}
-                  className={`h-2 flex-1 rounded-full ${i === current ? 'bg-violet' : 'bg-white/15'}`} aria-label={`Scene ${i + 1}`} />
-              ))}
-            </div>
-            <p className="text-xs text-ink-faint">
-              The app lets users add {p.photosMin === p.photosMax ? p.photosMin : `${p.photosMin} to ${p.photosMax}`} photo(s). Each photo is one scene;
-              this mock shows the most scenes ({sceneCount}).
-            </p>
-          </>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-glass" onClick={() => setPlay((v) => !v)}>{play ? 'Pause' : '▶ Play scenes'}</button>
+          <span className="text-xs text-ink-muted">Scene {current + 1} of {sceneCount} · {sceneLen.toFixed(1)}s each · {p.durationSec}s total</span>
+        </div>
+        <div className="flex gap-1" role="tablist" aria-label="Scenes">
+          {Array.from({ length: sceneCount }).map((_, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === current} onClick={() => { setPlay(false); setScene(i); }}
+              className={`h-2 flex-1 rounded-full ${i === current ? 'bg-violet' : 'bg-white/15'}`} aria-label={`Scene ${i + 1}`} />
+          ))}
+        </div>
+        <p className="text-xs text-ink-faint">
+          The app lets users add {p.photosMin === p.photosMax ? p.photosMin : `${p.photosMin} to ${p.photosMax}`} photo(s). Each photo is one scene;
+          this mock shows the most scenes ({sceneCount}).
+        </p>
         <ul className="space-y-1 text-xs text-ink-muted">
           <li>🎵 Song: <b className="text-ink">{p.songLabel}</b></li>
           <li>💰 Price in the app: <b className="text-ink">{p.price === null ? '—' : p.price === 0 ? 'Free' : `₹${p.price}`}</b></li>

@@ -7,6 +7,7 @@ import { useCategoryTiles } from '@/hooks/useCategoryTiles';
 import {
   AppText,
   Avatar,
+  CreditPill,
   GradientFill,
   Icon,
   IconButton,
@@ -56,6 +57,7 @@ export default function Home() {
             {firstName}
           </AppText>
         </View>
+        <CreditPill />
         <IconButton
           icon="bell"
           label={unread ? t.home.notificationsUnread(unread) : t.home.notifications}

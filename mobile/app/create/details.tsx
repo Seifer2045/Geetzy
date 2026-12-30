@@ -11,6 +11,7 @@ import {
   Badge,
   BirthdayPicker,
   Button,
+  CostLine,
   Chip,
   GlassCard,
   GradientFill,
@@ -369,6 +370,7 @@ export default function Details() {
               </AppText>
             </Animated.View>
           ) : null}
+          {noSong ? <CostLine /> : null}
           {noSong ? (
             <Button
               label={uploading ? t.uploading(Math.round(uploadProgress * 100)) : t.create}

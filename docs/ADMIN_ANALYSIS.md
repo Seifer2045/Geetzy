@@ -99,7 +99,7 @@ Buckets:
 | `/` Overview | all | 8 stat cards, videos-per-day chart (30 days), latest 5 failures | `admin_refresh_stats()` then `admin_overview()`, `daily_stats`, `gifts` |
 | `/users` | all | Search (email / name / phone), filters "has credits" / "blocked", 25 per page | `profiles` (keyset paging) |
 | `/users/[id]` | all | Profile, purchases, last 50 videos, grant history, AI cost. Grant (all), Block (all), Clear credits (super), Delete forever (super, type the email) | 5 reads in parallel |
-| `/templates`, `/photo-templates` | all | Templates of one category, drag to reorder, Draft / Live / Hidden pills | `templates` + tier price |
+| `/templates` | all | Templates of one category, drag to reorder, Draft / Live / Hidden pills | `templates` + tier price |
 | `/templates/new`, `/templates/[id]` | all (delete: super) | The template studio: name, category, frame, photo count, background, song mode, Shotstack JSON (starters, Validate, Fix with AI), sample photo words, price, then art → preview → publish | `templates`, `categories`, `price_tiers`, `layouts` |
 | `/home-screen` | all | Drag-and-drop Home list, one tag per card, "Add templates" picker, phone preview | `home_templates`, `template_tags`, `templates` |
 | `/tags` | all | Badge name, emoji, colour, show/hide, order | `template_tags` |

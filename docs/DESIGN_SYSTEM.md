@@ -127,6 +127,20 @@ Two equal tiles in a row, 96 px high, radius `lg`: a big glyph in Baloo 2 800 (`
 | Press | `PressableScale` 0.97 + selection haptic; the whole app re-renders in that language at once |
 A11y: `radiogroup` of two `radio`s with `selected` state.
 
+### Credits (only in builds with `EXPO_PUBLIC_BILLING=razorpay`)
+| Component | Use | States |
+|---|---|---|
+| `CreditPill` | Home header, template screen; opens `/credits` | "1 free video", balance, Unlimited; nothing while loading |
+| `CostLine` | one line above the button that makes the video | free video, "Uses 50 credits", short; hidden for Unlimited |
+| `OfferCard` (`PlanOffer.tsx`) | paywall (with timeline), credits screen (head only) | trial, monthly; `density` 0–2 |
+| `app/plan.tsx` | full screen, open with `openPaywall()`; Desigma "Paywall v1" | offer, confirming, success, not completed, slow, renewal failed. **Never scrolls** |
+| `FitPage` | any page that must fit without scrolling | picture takes the free height; content goes tighter in 3 steps, then shrinks |
+
+- Gold (`colors.gold`) = credits and prices. The `bolt` icon always means credits.
+- Payment success = `components/PaymentSuccess.tsx` (Reanimated, one clock, times in `SUCCESS`): gold ₹ coin drops in, flips to a green tick, confetti + credit bolts burst, the bolts fly into the title while it counts up. Then a 4 s bar and it goes back by itself to the screen the user came from (never with a screen reader on). Payment failed = Lottie `paymentFailed`, once. Both end on the finished picture, which is also what Reduce Motion shows.
+- The automatic payment (amount, date, how to cancel) stands right above the pay button in normal text size. Never hide it behind a link.
+- Cancel is on the credits screen, in one tap plus one question.
+
 ## Patterns
 
 ### Onboarding (after login, once per user) — `app/onboarding.tsx`

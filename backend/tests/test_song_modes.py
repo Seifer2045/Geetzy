@@ -35,7 +35,7 @@ def _create(monkeypatch, mode, song=None):
     body = {"template_id": "T", "recipient_name": "Priya", "sender_name": "Rahul", "photo_paths": ["u1/a.jpg"]}
     if song:
         body["song"] = song
-    gifts.create_gift(CreateGiftInput(**body), USER)
+    gifts.create_gift(CreateGiftInput(**body), USER, credits=False)
     return sent["p_song"]
 
 

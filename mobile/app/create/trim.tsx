@@ -9,6 +9,7 @@ import { useTemplate } from '@/api/hooks';
 import {
   AppText,
   Button,
+  CostLine,
   GlassCard,
   GradientFill,
   Icon,
@@ -257,6 +258,7 @@ export default function Trim() {
       contentStyle={{ gap: 16 }}
       footer={
         <StickyFooter>
+          <CostLine />
           <Button label={t.useThisPart} loading={isPending} disabled={!canUse} onPress={applyPart} />
         </StickyFooter>
       }

@@ -1,10 +1,11 @@
 import type { AppLanguage } from '@/store/settings';
 import type {
-  AppNotification, Category, CreateGiftInput, DateKind, DeviceInput, Gift, GiftStatus, LibraryItem, Me, MyDate, NotificationBox, NotificationsPage, OnboardingInput, UpdateMeInput,
-  Offer, PhoneLogin, PhoneLoginInput, Popup, Rewards, ScratchResult, SongDraft, SongDraftInput, Template, TemplateQuery, TemplateTag, Voucher,
+  AppNotification, Billing, Category, Checkout, CreditEntry, CreateGiftInput, DateKind, DeviceInput, Gift, GiftStatus, LibraryItem, Me, MyDate, NotificationBox, NotificationsPage, OnboardingInput, SubscribeInput, UpdateMeInput,
+  Offer, PhoneLogin, PhoneLoginInput, Popup, Rewards, ScratchResult, SongDraft, SongDraftInput, Template, TemplateQuery, TemplateTag, VerifyCheckoutInput, Voucher,
 } from './types';
 import { MOCK_OTP, isTestPhone } from '@/auth/phone';
 import { OCCASIONS } from '@/constants/catalog';
+import { env } from '@/config/env';
 import { getT } from '@/i18n';
 import { libraryItems, templates } from './mockData';
 
@@ -15,6 +16,12 @@ const JOB_MS = 14_000;
 
 type StoredGift = Omit<Gift, 'status' | 'progress'> & { startedAt: number; paid: boolean };
 const gifts = new Map<string, StoredGift>();
+
+// ───────────── credits (mock): same rules as the server, kept in memory
+const wallet = { credits: 0, freeVideo: true, trialAvailable: true, plan: null as Billing['plan'], history: [] as CreditEntry[] };
+const inDays = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString();
+const note = (kind: CreditEntry['kind'], delta: number) =>
+  wallet.history.unshift({ id: String(wallet.history.length + 1), kind, delta, createdAt: new Date().toISOString() });
 let giftSeq = 2000;
 const madeDrafts = new Set<string>();
 const myDates: Partial<Record<DateKind, MyDate>> = {};
@@ -123,7 +130,7 @@ export const mockApi = {
   async listCategories(): Promise<Category[]> {
     await delay(200);
     return OCCASIONS.filter((o) => !o.soon).map((o) => ({
-      id: o.id, slug: o.id, name: o.label, emoji: null, colors: o.colors, outputType: 'song_video' as const,
+      id: o.id, slug: o.id, name: o.label, emoji: null, colors: o.colors,
     }));
   },
 
@@ -150,6 +157,15 @@ export const mockApi = {
     await delay(500);
     const t = findTemplate(input.templateId);
     if (!t) throw new Error('Template not found');
+    if (env.credits) {
+      if (wallet.freeVideo) {
+        wallet.freeVideo = false;
+        note('free_video', 0);
+      } else if (wallet.credits >= 50) {
+        wallet.credits -= 50;
+        note('video', -50);
+      } else throw new Error('You do not have enough credits for this video.');
+    }
     const id = `GFT-${++giftSeq}`;
     const stored: StoredGift = {
       id,
@@ -344,6 +360,39 @@ export const mockApi = {
       g.paid = true;
     }
     return mockApi.getGift(giftId);
+  },
+
+  async getBilling(): Promise<Billing> {
+    await delay(200);
+    return {
+      credits: wallet.credits, freeVideo: wallet.freeVideo, unlimited: false, canMakeVideo: wallet.freeVideo || wallet.credits >= 50,
+      plan: wallet.plan, trialAvailable: wallet.trialAvailable,
+      prices: { offerId: 1, trialEnabled: true, videoCredits: 50, trialInr: 49, trialCredits: 100, trialDays: 7, monthlyInr: 299, monthlyCredits: 600 },
+      history: [...wallet.history],
+    };
+  },
+
+  async subscribe(_input: SubscribeInput): Promise<Checkout> {
+    await delay(300);
+    const trial = wallet.trialAvailable;
+    return { keyId: 'mock', subscriptionId: 'sub_mock', kind: trial ? 'trial' : 'monthly', amountInr: trial ? 49 : 299, testMode: true };
+  },
+
+  async verifyCheckout(_input: VerifyCheckoutInput): Promise<Billing> {
+    await delay(500);
+    const trial = wallet.trialAvailable;
+    wallet.trialAvailable = false;
+    wallet.credits += trial ? 100 : 600;
+    const end = inDays(trial ? 7 : 30);
+    wallet.plan = { state: trial ? 'trial' : 'active', nextChargeAt: end, endsAt: end, canCancel: true, testMode: true, monthlyInr: 299, monthlyCredits: 600 };
+    note(trial ? 'trial' : 'monthly', trial ? 100 : 600);
+    return mockApi.getBilling();
+  },
+
+  async cancelPlan(): Promise<Billing> {
+    await delay(400);
+    if (wallet.plan) wallet.plan = { ...wallet.plan, state: 'cancelled', nextChargeAt: null, canCancel: false };
+    return mockApi.getBilling();
   },
 
   async listLibrary(): Promise<LibraryItem[]> {

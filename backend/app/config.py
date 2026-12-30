@@ -1,5 +1,6 @@
 import os
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -26,6 +27,13 @@ class Settings(BaseSettings):
     # TEMPORARY (2026-12-09): the whole app is free. /payments/verify unlocks every HD video at ₹0 (provider 'free'),
     # no purchase, no credit, no voucher used. Turn off (FREE_FOR_ALL=false) when Play Billing goes live.
     free_for_all: bool = False
+    # Credits + Razorpay plan (ADR-019, docs/RAZORPAY_SETUP.md). off = nobody uses credits; optin = only builds that send
+    # X-Geetzy-Billing: credits (the Play test stays free); on = everybody (real launch).
+    credits_mode: Literal["off", "optin", "on"] = "off"
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+    razorpay_live: bool = False    # a live key is refused until this is true
     # Phone sign-in = ONE test account until a real SMS provider exists (api/phone_login.py). Every other number is
     # refused. Empty TEST_PHONE_OTP = phone sign-in off. The email is the account's Supabase login (no mail is sent);
     # a "+" alias of the support inbox, so nobody else can own it.

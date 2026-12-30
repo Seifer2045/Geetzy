@@ -14,7 +14,12 @@ const SOURCES = {
   bell: require('../../assets/lottie/bell-ring.json'),
   /** Notes, hearts and sparkles rising slowly (onboarding background), 8 s seamless loop. Made by scripts/lottie-onboarding.cjs. */
   onboarding: require('../../assets/lottie/onboarding-bg.json'),
+  /** A payment card gets a red cross and shakes once. Plays once. Made by scripts/lottie-payment.cjs. */
+  paymentFailed: require('../../assets/lottie/payment-failed.json'),
 } as const;
+
+/** These end on the finished picture: Reduce Motion shows that last frame (their first frame is empty). */
+const ENDS_COMPLETE: readonly string[] = ['paymentFailed'];
 
 export type LottieName = keyof typeof SOURCES;
 
@@ -34,6 +39,7 @@ export const Lottie = ({ name, loop = true, style, speed = 1, onFinish, resizeMo
     <LottieView
       source={SOURCES[name]}
       autoPlay={!reduceMotion}
+      {...(reduceMotion && ENDS_COMPLETE.includes(name) ? { progress: 1 } : null)}
       loop={loop && !reduceMotion}
       speed={speed}
       style={style}

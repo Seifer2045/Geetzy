@@ -92,7 +92,7 @@ def _create(monkeypatch, fake, movie, **body):
     monkeypatch.setattr(gifts, "own_gift", lambda gid, u: {"id": gid})
     monkeypatch.setattr(gifts, "to_gift", lambda r: r)
     inp = CreateGiftInput(template_id="T", recipient_name="Priya", photo_paths=["u1/a.jpg"], **body)
-    return gifts.create_gift(inp, AuthUser(id="u1", email=None))
+    return gifts.create_gift(inp, AuthUser(id="u1", email=None), credits=False)
 
 
 def test_for_me_gift_sends_no_sender_and_remembers_the_date(monkeypatch):

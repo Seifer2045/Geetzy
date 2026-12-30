@@ -369,7 +369,7 @@ How sure each finding is:
 **Pages:**
 - `/` overview
 - `/users`, `/users/[id]` (grant, block, clear credits, delete)
-- `/templates`, `/photo-templates`, `/templates/new` (`?analysis=`), `/templates/[id]`
+- `/templates`, `/templates/new` (`?analysis=`), `/templates/[id]`
 - `/home-screen`, `/tags`, `/categories`
 - `/notifications`, `/notifications/new`
 - `/analyzer`, `/analyzer/[id]`

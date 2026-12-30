@@ -39,5 +39,5 @@ export const GIFT_STATUS: Record<string, { label: string; tone: string }> = {
 
 /** payments.provider → words. Only google_play is real money; fake = test payment (ALLOW_FAKE_PAYMENTS). */
 export const PAY_PROVIDER: Record<string, string> = {
-  google_play: 'Google Play', fake: 'Test payment (fake)', credit: 'Free credit / Unlimited', free: 'Free template', voucher: 'Voucher (100% off)',
+  google_play: 'Google Play', fake: 'Test payment (fake)', credit: 'Credits / Unlimited', free: 'Free template', voucher: 'Voucher (100% off)',
 };

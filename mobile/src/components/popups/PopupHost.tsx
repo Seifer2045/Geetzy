@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { router, type Href } from 'expo-router';
+import { router, useIsFocused, type Href } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { billingKey } from '@/api/hooks';
 import { useReducedMotion } from 'react-native-reanimated';
 import { create } from 'zustand';
 import { api } from '@/api/client';
@@ -46,6 +47,8 @@ export const PopupHost = () => {
   const lastCheck = useRef(0);
   const seen = useRef(new Set<string>());
   const reduceMotion = useReducedMotion();
+  // The tabs stay mounted under the create flow and the paywall: wait there, so nothing covers a payment result.
+  const onTabs = useIsFocused();
 
   const check = useCallback(async (force = false) => {
     if (!force && Date.now() - lastCheck.current < RECHECK_MS) return;
@@ -72,14 +75,14 @@ export const PopupHost = () => {
   }, [check]);
 
   useEffect(() => {
-    if (!current) return;
+    if (!current || !onTabs) return;
     closing.current = false;
     setShown(true);
     if (!seen.current.has(current.id)) {
       seen.current.add(current.id);
       void api.popupSeen(current.id).catch(() => undefined);
     }
-  }, [current?.id]);
+  }, [current?.id, onTabs]);
 
   const close = (after?: () => void) => {
     if (!current || closing.current) return;
@@ -96,7 +99,7 @@ export const PopupHost = () => {
     if (route && route.startsWith('/')) router.push(route as Href);
   };
 
-  if (!current) return null;
+  if (!current || !onTabs) return null;
 
   const onClose = current.force ? undefined : () => close();
   const glow = current.type === 'scratch' ? colors.pink : current.type === 'update' ? colors.violet : colors.magenta;
@@ -110,6 +113,7 @@ export const PopupHost = () => {
           scratch={async () => {
             const res = await api.scratch(current.id);
             void qc.invalidateQueries({ queryKey: ['rewards'] });
+            void qc.invalidateQueries({ queryKey: billingKey }); // a won video is 50 credits
             return res;
           }}
           onUse={() => close(go(current.ctaRoute || '/create/templates'))}

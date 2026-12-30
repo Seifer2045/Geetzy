@@ -9,7 +9,7 @@ import { useSettings, type AppLanguage } from '@/store/settings';
 export const queryKeys = {
   templates: (q: TemplateQuery) => ['templates', q] as const,
   template: (id: string) => ['template', id] as const,
-  categories: (outputType?: string) => ['categories', outputType ?? 'all'] as const,
+  categories: ['categories', 'all'] as const,
   home: ['home'] as const,
   gift: (id: string) => ['gift', id] as const,
   library: ['library'] as const,
@@ -20,15 +20,14 @@ export const queryKeys = {
 export const CATALOGUE_STALE_MS = 5 * 60_000;
 const ALL_TEMPLATES: TemplateQuery = {};
 
-/** Same matching as the server's /templates filters (category slug, occasion, type, style, name/tag search). */
+/** Same matching as the server's /templates filters (category slug, occasion, style, name/tag search). */
 export const filterTemplates = (list: Template[], q: TemplateQuery): Template[] => {
   const text = (q.q ?? '').trim().toLowerCase();
-  if (!q.category && !q.occasion && !q.outputType && !q.style && !text) return list;
+  if (!q.category && !q.occasion && !q.style && !text) return list;
   return list.filter(
     (t) =>
       (!q.category || (t.category ?? t.occasion) === q.category) &&
       (!q.occasion || t.occasion === q.occasion) &&
-      (!q.outputType || (t.outputType ?? 'song_video') === q.outputType) &&
       (!q.style || t.style === q.style) &&
       (!text || t.name.toLowerCase().includes(text) || t.tags.some((tag) => tag.toLowerCase().includes(text))),
   );
@@ -50,8 +49,8 @@ export const useTemplates = (q: TemplateQuery = {}) =>
 export const useHome = () => useQuery({ queryKey: queryKeys.home, queryFn: () => api.home(), staleTime: CATALOGUE_STALE_MS });
 
 /** Categories the admin manages (order included). Cached for 5 minutes. */
-export const useCategories = (outputType?: 'song_video' | 'image') =>
-  useQuery({ queryKey: queryKeys.categories(outputType), queryFn: () => api.listCategories(outputType), staleTime: 5 * 60_000 });
+export const useCategories = () =>
+  useQuery({ queryKey: queryKeys.categories, queryFn: () => api.listCategories(), staleTime: 5 * 60_000 });
 
 export const useTemplate = (id: string | undefined) =>
   useQuery({ queryKey: queryKeys.template(id ?? ''), queryFn: () => api.getTemplate(id ?? ''), enabled: Boolean(id) });
@@ -77,6 +76,18 @@ export const useDeleteAccount = () => useMutation({ mutationFn: () => api.delete
 
 export const useLibrary = () => useQuery({ queryKey: queryKeys.library, queryFn: () => api.listLibrary() });
 
+/** Credits + plan. Off (no request, no data) in builds without credits. */
+export const billingKey = ['billing'] as const;
+export const useBilling = () => {
+  const userId = useAuthStore((s) => s.user?.id) ?? '';
+  return useQuery({ queryKey: [...billingKey, userId], queryFn: () => api.getBilling(), enabled: env.credits && Boolean(userId), staleTime: 60_000 });
+};
+
+export const useCancelPlan = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => api.cancelPlan(), onSuccess: (b) => qc.setQueriesData({ queryKey: billingKey }, b) });
+};
+
 export const useCreateGift = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -84,6 +95,7 @@ export const useCreateGift = () => {
     onSuccess: (gift) => {
       qc.setQueryData(queryKeys.gift(gift.id), gift);
       void qc.invalidateQueries({ queryKey: queryKeys.library });
+      void qc.invalidateQueries({ queryKey: billingKey }); // the video used credits or the free one
       void qc.invalidateQueries({ queryKey: ['me'] }); // a "For me" gift may have saved the user's date
     },
   });

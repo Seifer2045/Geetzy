@@ -11,8 +11,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
-import { useGift } from '@/api/hooks';
+import { useQueryClient } from '@tanstack/react-query';
+import { billingKey, useGift } from '@/api/hooks';
 import { AppText, Button, GlassCard, Icon, Lottie, Screen, Vinyl } from '@/components';
+import { env } from '@/config/env';
 import { useMakingProgress } from '@/hooks/useMakingProgress';
 import { useT, type Messages } from '@/i18n';
 import { colors, enterUp, FONT_CAP_TIGHT, fonts, radius, screenPadding, spacing, stagger, useLayout, useMediaSize } from '@/theme';
@@ -119,6 +121,12 @@ export default function Making() {
     return { cx: MID + R * Math.cos(a), cy: MID + R * Math.sin(a), opacity: p.value > 0.01 ? 1 : 0 };
   });
 
+  // A failed video gives its credits back: show the new balance.
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (env.credits && status === 'failed') void qc.invalidateQueries({ queryKey: billingKey });
+  }, [qc, status]);
+
   // Move on only once the bar has visibly reached 100%.
   useEffect(() => {
     if (!finished) return;
@@ -137,7 +145,7 @@ export default function Making() {
             {t.making.failTitle}
           </AppText>
           <AppText variant="bodySm" color="muted" align="center" style={{ maxWidth: 300 }}>
-            {t.making.failBody}
+            {env.credits ? t.billing.failedVideo : t.making.failBody}
           </AppText>
         </Animated.View>
         <View style={{ flex: 1 }} />

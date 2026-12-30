@@ -17,12 +17,14 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { useMakeSongDraft, useTemplate } from '@/api/hooks';
+import { useBilling, useMakeSongDraft, useTemplate } from '@/api/hooks';
+import { ApiError } from '@/api/http';
 import type { Trait } from '@/api/types';
 import { recentDeviceAudio as sampleDeviceAudio } from '@/api/mockData';
 import {
   AppText,
   Button,
+  CostLine,
   Chip,
   GlassCard,
   GradientFill,
@@ -39,6 +41,7 @@ import {
   type IconName,
   BrandLoader,
 } from '@/components';
+import { openPaywall } from '@/billing/paywall';
 import { env } from '@/config/env';
 import { LANGUAGES, MAX_IDEA, MAX_TRAITS, MOODS, MUSIC_STYLES, RELATIONSHIPS, SINGERS, TRAITS } from '@/constants/catalog';
 import { useStartGift } from '@/hooks/useStartGift';
@@ -573,6 +576,7 @@ export default function Song() {
 
   const { data: tpl } = useTemplate(flow.templateId ?? undefined);
   const makeSong = useMakeSongDraft();
+  const billing = useBilling().data;
   const [songError, setSongError] = useState('');
   // Guided steps of the AI panel: one step on screen at a time.
   const [active, setActive] = useState(0);
@@ -624,6 +628,11 @@ export default function Song() {
       go(firstMissing);
       return;
     }
+    // The song belongs to a video that will need credits: ask first, not after the song is made.
+    if (billing && !billing.canMakeVideo) {
+      openPaywall();
+      return;
+    }
     setSongError('');
     makeSong.mutate(
       {
@@ -646,7 +655,10 @@ export default function Song() {
           flow.set({ songDraft: draft });
           scrollRef.current?.scrollTo({ y: 0, animated: true });
         },
-        onError: (e) => setSongError(e instanceof Error ? e.message : t.songFailed),
+        onError: (e) => {
+          if (e instanceof ApiError && e.code === 'insufficient_credits') openPaywall();
+          else setSongError(e instanceof Error ? e.message : t.songFailed);
+        },
       },
     );
   };
@@ -662,6 +674,7 @@ export default function Song() {
       contentStyle={{ gap: 12 }}
       footer={
         <StickyFooter>
+          {!isUpload && (templateSong || flow.songDraft || isLast) ? <CostLine /> : null}
           {isUpload ? (
             <>
               <PressableScale onPress={() => flow.set({ rightsConfirmed: !flow.rightsConfirmed })} style={styles.rights} scaleTo={0.99} accessibilityRole="checkbox" accessibilityState={{ checked: flow.rightsConfirmed }}>

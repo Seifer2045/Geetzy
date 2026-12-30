@@ -3,13 +3,10 @@ import { db } from '@/lib/supabase/admin';
 import { templateMediaUrl } from '@/lib/storage';
 import { TemplateSortable, type TemplateRow } from './TemplateSortable';
 
-/** Shared by /templates (song videos) and /photo-templates (images). One category at a time keeps the query small. */
-export async function TemplateList({
-  type, basePath, cat,
-}: { type: 'song_video' | 'image'; basePath: string; cat?: string }) {
-  const isImage = type === 'image';
+/** The /templates list. One category at a time keeps the query small. */
+export async function TemplateList({ cat }: { cat?: string }) {
   const { data: cats, error: ce } = await db()
-    .from('categories').select('id,name,emoji,slug').eq('output_type', type).order('sort_order');
+    .from('categories').select('id,name,emoji,slug').eq('output_type', 'song_video').order('sort_order');
   if (ce) throw new Error(ce.message);
   const categories = cats ?? [];
   const selected = categories.find((c) => c.slug === cat) ?? categories[0];
@@ -36,8 +33,8 @@ export async function TemplateList({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-extrabold tracking-tight">{isImage ? 'Photo templates' : 'Video templates'}</h1>
-        <Link href={`/templates/new?type=${type}${selected ? `&cat=${selected.id}` : ''}`} className="btn-primary">+ New template</Link>
+        <h1 className="text-2xl font-extrabold tracking-tight">Video templates</h1>
+        <Link href={selected ? `/templates/new?cat=${selected.id}` : '/templates/new'} className="btn-primary">+ New template</Link>
       </div>
       <p className="text-sm text-ink-muted">Drag ⠿ to change the order inside a category. This is the order users see in the app.</p>
 
@@ -45,7 +42,7 @@ export async function TemplateList({
         {categories.map((c) => (
           <Link
             key={c.id}
-            href={`${basePath}?cat=${c.slug}`}
+            href={`/templates?cat=${c.slug}`}
             className={c.id === selected?.id ? 'btn-primary' : 'btn-glass'}
           >
             {c.emoji} {c.name}
@@ -57,7 +54,7 @@ export async function TemplateList({
       </div>
 
       {selected && rows.length === 0 && <p className="text-sm text-ink-muted">No templates in {selected.name} yet.</p>}
-      {rows.length > 0 && <TemplateSortable rows={rows} isImage={isImage} />}
+      {rows.length > 0 && <TemplateSortable rows={rows} />}
     </div>
   );
 }

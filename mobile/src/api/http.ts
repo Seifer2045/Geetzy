@@ -2,14 +2,16 @@ import { getSupabase } from '@/auth/supabase';
 import { env } from '@/config/env';
 import { getAppLanguage, getT } from '@/i18n';
 import type {
-  Category, CreateGiftInput, DeviceInput, Gift, LibraryItem, Me, NotificationBox, NotificationsPage, Popup, Rewards, ScratchResult, SongDraft,
-  OnboardingInput, PhoneLogin, PhoneLoginInput, SongDraftInput, Template, TemplateQuery, UpdateMeInput,
+  Billing, Category, Checkout, CreateGiftInput, DeviceInput, Gift, LibraryItem, Me, NotificationBox, NotificationsPage, Popup, Rewards, ScratchResult, SongDraft, SubscribeInput,
+  OnboardingInput, PhoneLogin, PhoneLoginInput, SongDraftInput, Template, TemplateQuery, UpdateMeInput, VerifyCheckoutInput,
 } from './types';
 
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Machine-readable reason (X-Error-Code), e.g. "insufficient_credits". */
+    readonly code: string | null = null,
   ) {
     super(message);
   }
@@ -42,11 +44,11 @@ const request = async <T>(path: string, init?: RequestInit, signedIn = true): Pr
       'Content-Type': 'application/json',
       // Signed-in calls only: the server writes its messages (errors, voucher labels) in the app language. The public
       // catalogue stays without it so the CDN keeps one shared copy.
-      ...(signedIn ? { ...(await authHeader()), 'Accept-Language': getAppLanguage() } : {}),
+      ...(signedIn ? { ...(await authHeader()), 'Accept-Language': getAppLanguage(), ...(env.credits ? { 'X-Geetzy-Billing': 'credits' } : {}) } : {}),
       ...(init?.headers ?? {}),
     },
   });
-  if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
+  if (!res.ok) throw new ApiError(await errorMessage(res), res.status, res.headers.get('X-Error-Code'));
   return (await res.json()) as T;
 };
 
@@ -64,8 +66,8 @@ const qs = (params: Record<string, string | undefined>) => {
 /** Real backend (FastAPI on Vercel). Same shape as mockApi. */
 export const httpApi = {
   listTemplates: (q: TemplateQuery = {}) =>
-    publicGet<Template[]>(`/templates${qs({ occasion: q.occasion, category: q.category, outputType: q.outputType, style: q.style, q: q.q, limit: '200' })}`),
-  listCategories: (outputType?: string) => publicGet<Category[]>(`/categories${qs({ outputType })}`),
+    publicGet<Template[]>(`/templates${qs({ occasion: q.occasion, category: q.category, style: q.style, q: q.q, limit: '200' })}`),
+  listCategories: () => publicGet<Category[]>('/categories'),
   getTemplate: (id: string) => publicGet<Template>(`/templates/${id}`),
   /** The admin's Home list (order + tags). A server from before the list existed has no /home: show trending ones. */
   home: async (): Promise<Template[]> => {
@@ -83,6 +85,11 @@ export const httpApi = {
   makeSongDraft: (input: SongDraftInput) => request<SongDraft>('/songs/draft', { method: 'POST', body: JSON.stringify(input) }),
   getGift: (id: string) => request<Gift>(`/gifts/${id}`),
   verifyPayment: (giftId: string) => request<Gift>('/payments/verify', { method: 'POST', body: JSON.stringify({ giftId }) }),
+  getBilling: () => request<Billing>('/billing'),
+  /** Prepares the plan at Razorpay; the app then opens the checkout for it. */
+  subscribe: (input: SubscribeInput) => request<Checkout>('/billing/subscribe', { method: 'POST', body: JSON.stringify(input) }),
+  verifyCheckout: (input: VerifyCheckoutInput) => request<Billing>('/billing/verify', { method: 'POST', body: JSON.stringify(input) }),
+  cancelPlan: () => request<Billing>('/billing/cancel', { method: 'POST' }),
   listLibrary: () => request<LibraryItem[]>('/library'),
   /** Signed out: no token, but the error text should be in the app language. */
   phoneLogin: (input: PhoneLoginInput) =>

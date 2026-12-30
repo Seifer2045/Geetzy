@@ -32,5 +32,5 @@ export function prefetchCatalogue() {
   const opts = { staleTime: CATALOGUE_STALE_MS };
   void queryClient.prefetchQuery({ queryKey: queryKeys.templates({}), queryFn: () => api.listTemplates({}), ...opts });
   void queryClient.prefetchQuery({ queryKey: queryKeys.home, queryFn: () => api.home(), ...opts });
-  void queryClient.prefetchQuery({ queryKey: queryKeys.categories(), queryFn: () => api.listCategories(), ...opts });
+  void queryClient.prefetchQuery({ queryKey: queryKeys.categories, queryFn: () => api.listCategories(), ...opts });
 }

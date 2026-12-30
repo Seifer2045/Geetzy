@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth';
 import { BASE_ROUTES, type CampaignRow } from '@/lib/notifications';
 import { templateMediaUrl } from '@/lib/storage';
 import { db } from '@/lib/supabase/admin';
+import { videoCredits } from '@/lib/videoCredits';
 import { NotificationComposer, type ComposerInitial } from '@/components/NotificationComposer';
 
 type Props = { searchParams: Promise<{ from?: string }> };
@@ -41,7 +42,7 @@ export default async function NewNotificationPage({ searchParams }: Props) {
           <h1 className="text-2xl font-extrabold tracking-tight">{src ? 'Send a copy' : 'New notification'}</h1>
         </div>
       </div>
-      <NotificationComposer routes={routes} adminEmail={admin.email} initial={initial} />
+      <NotificationComposer routes={routes} adminEmail={admin.email} perVideo={await videoCredits()} initial={initial} />
     </div>
   );
 }

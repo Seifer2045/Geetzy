@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { ApiError } from '@/api/http';
+import { openPaywall } from '@/billing/paywall';
 import { showAlert } from '@/components/AppAlert';
-import { queryKeys, useCreateGift } from '@/api/hooks';
+import { queryKeys, useBilling, useCreateGift } from '@/api/hooks';
 import type { SongMode, Template } from '@/api/types';
 import { uploadGiftFiles } from '@/api/upload';
 import { getT } from '@/i18n';
@@ -23,6 +25,7 @@ export const songKindFor = (mode: SongMode | undefined, source: 'ai' | 'upload',
 export const useStartGift = () => {
   const mutation = useCreateGift();
   const queryClient = useQueryClient();
+  const billing = useBilling().data;
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
@@ -32,10 +35,15 @@ export const useStartGift = () => {
       showAlert(getT().errors.pickTemplate, undefined, undefined, { tone: 'warning' });
       return;
     }
+    // Not enough credits: say so before uploading anything. The server checks again and has the last word.
+    if (billing && !billing.canMakeVideo) {
+      openPaywall();
+      return;
+    }
     try {
       setUploading(true);
       setUploadProgress(0);
-      // Photo templates (and silent videos) have no song at all. The template is already cached by the details screen.
+      // Silent videos have no song at all. The template is already cached by the details screen.
       const tpl = queryClient.getQueryData<Template>(queryKeys.template(s.templateId));
       const dated = !!tpl?.needsBirthday;
       // What the gift's music is: nothing (silent / the template's own song), the user's upload, or their AI song.
@@ -58,11 +66,16 @@ export const useStartGift = () => {
         birthYear: dated && tpl?.needsYear ? s.birthYear : null,
         photoPaths: files.photoPaths,
         song: songKind === 'none' ? null : s.songPayload(songKind, files.songPath),
+        requestId: s.draftId,
       });
       // The song now belongs to this gift; the next gift gets a new draft id (and its own song).
       s.set({ giftId: gift.id, songDraft: null, draftId: newDraftId() });
       router.push({ pathname: '/create/making', params: { giftId: gift.id } });
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'insufficient_credits') {
+        openPaywall();
+        return;
+      }
       showAlert(getT().errors.couldNotStart, e instanceof Error ? e.message : getT().common.pleaseTryAgain, undefined, { tone: 'error' });
     } finally {
       setUploading(false);

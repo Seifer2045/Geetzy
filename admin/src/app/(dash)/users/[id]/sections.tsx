@@ -95,8 +95,10 @@ export async function SummaryTiles({ id }: { id: string }) {
 // ─────────────────────────────────────────────────────────── tabs
 export const TABS = [
   { key: 'videos', label: 'Videos' },
-  { key: 'payments', label: 'Payments' },
-  { key: 'grants', label: 'Free videos given' },
+  { key: 'credits', label: 'Credits' },
+  { key: 'plan', label: 'Plan payments' },
+  { key: 'payments', label: 'Video payments' },
+  { key: 'grants', label: 'Given by admin' },
   { key: 'rewards', label: 'Rewards' },
   { key: 'phones', label: 'Phones' },
 ] as const;
@@ -132,6 +134,13 @@ function Table({ head, empty, children, minW = 'min-w-[720px]' }: { head: string
     </div>
   );
 }
+
+const LATEST = 100;
+const LEDGER_KIND: Record<string, string> = {
+  trial: 'Trial started', monthly: 'Monthly credits', admin: 'Given by admin', scratch: 'Scratch card prize', video: 'Video made',
+  free_video: 'Free first video', returned: 'Returned (video failed)', expired: 'Plan ended', cleared: 'Cleared by admin',
+};
+const NeedsCredits = () => <p className="text-xs text-gold">This needs the migration 20261228000000_credits.sql.</p>;
 
 const V_FILTERS = [
   { key: '', label: 'All' },
@@ -199,6 +208,50 @@ export async function TabContent({ id, tab, sp }: { id: string; tab: TabKey; sp:
     );
   }
 
+  if (tab === 'credits') {
+    const { data, error } = await db().from('credit_ledger').select('id,kind,delta,note,created_at,gifts(code)').eq('user_id', id)
+      .order('id', { ascending: false }).limit(LATEST);
+    if (error) return <NeedsCredits />;
+    type Row = { id: number; kind: string; delta: number; note: string | null; created_at: string; gifts: { code: string } | null };
+    const rows = data as unknown as Row[];
+    return (
+      <div className="space-y-3">
+        <Table head={['When', 'What', 'Credits', 'Video', 'Note']} empty="No credits used or given yet.">
+          {rows.map((x) => (
+            <tr key={x.id} className="border-t border-line">
+              <td className="td whitespace-nowrap">{dateTime(x.created_at)}</td>
+              <td className="td">{LEDGER_KIND[x.kind] ?? x.kind}</td>
+              <td className={`td tabular-nums ${x.delta > 0 ? 'text-ok' : ''}`}>{x.delta > 0 ? `+${x.delta}` : x.delta === 0 ? 'Free' : x.delta}</td>
+              <td className="td font-mono text-xs">{x.gifts?.code ?? '—'}</td>
+              <td className="td">{x.note ?? ''}</td>
+            </tr>
+          ))}
+        </Table>
+        {rows.length === LATEST && <p className="text-xs text-ink-faint">Showing the latest {LATEST}.</p>}
+      </div>
+    );
+  }
+
+  if (tab === 'plan') {
+    const { data, error } = await db().from('billing_payments').select('id,razorpay_payment_id,kind,amount_inr,credits,method,is_test,created_at')
+      .eq('user_id', id).order('created_at', { ascending: false }).limit(LATEST);
+    if (error) return <NeedsCredits />;
+    return (
+      <Table head={['When', 'What', 'Amount', 'Credits', 'Paid with', 'Razorpay payment']} empty="No plan payments.">
+        {data.map((x) => (
+          <tr key={x.id} className="border-t border-line">
+            <td className="td whitespace-nowrap">{dateTime(x.created_at)}</td>
+            <td className="td">{x.kind === 'trial' ? 'Trial' : 'Monthly plan'}</td>
+            <td className="td whitespace-nowrap tabular-nums">{inr(x.amount_inr)}{x.is_test && <span className="pill ml-2 text-gold">Test</span>}</td>
+            <td className="td tabular-nums">{num(x.credits)}</td>
+            <td className="td uppercase">{x.method ?? '—'}</td>
+            <td className="td font-mono text-[11px] text-ink-faint">{x.razorpay_payment_id}</td>
+          </tr>
+        ))}
+      </Table>
+    );
+  }
+
   if (tab === 'payments') {
     const { data, error } = await keyset(
       db().from('payments').select('id,gift_id,provider,product_id,order_id,amount_inr,status,verified_at,created_at,gifts(code)').eq('user_id', id),
@@ -246,11 +299,11 @@ export async function TabContent({ id, tab, sp }: { id: string; tab: TabKey; sp:
     }
     return (
       <div className="space-y-3">
-        <Table head={['When', 'Type', 'Amount', 'Expires', 'By', 'Note']} empty="No free videos given.">
+        <Table head={['When', 'Type', 'Amount', 'Expires', 'By', 'Note']} empty="Nothing given by an admin.">
           {r.rows.map((g) => (
             <tr key={g.id} className="border-t border-line">
               <td className="td whitespace-nowrap">{dateTime(g.created_at)}</td>
-              <td className="td">{g.kind === 'credits' ? 'Free videos' : 'Unlimited'}</td>
+              <td className="td">{g.kind === 'credits' ? 'Credits' : 'Unlimited'}</td>
               <td className="td tabular-nums">{g.amount}{g.kind === 'unlimited' ? ' days' : ''}</td>
               <td className="td whitespace-nowrap">{dateTime(g.expires_at)}</td>
               <td className="td text-xs">{(g.admin_id && emails.get(g.admin_id)) || '—'}</td>
@@ -258,6 +311,7 @@ export async function TabContent({ id, tab, sp }: { id: string; tab: TabKey; sp:
             </tr>
           ))}
         </Table>
+        <p className="text-xs text-ink-faint">Rows from before the credit system (December 2026) count free videos, not credits.</p>
         <Pager path={path} params={{ tab }} {...r} size={page.size} shown={r.rows.length} noun="grants" />
       </div>
     );

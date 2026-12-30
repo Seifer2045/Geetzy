@@ -5,17 +5,17 @@ import type { TagRow } from '@/lib/tags';
 import { HomeBoard, type HomeItem, type PickTemplate } from '@/components/HomeBoard';
 
 type TplRow = {
-  id: string; name: string; thumb_path: string | null; status: string; is_active: boolean; output_type: string;
+  id: string; name: string; thumb_path: string | null; status: string; is_active: boolean;
   color_from: string; color_to: string; custom_price_inr: number | null;
   price_tiers: { price_inr: number } | null; categories: { id: string; name: string; emoji: string | null } | null;
 };
-const TPL_FIELDS = 'id,name,thumb_path,status,is_active,output_type,color_from,color_to,custom_price_inr,price_tiers(price_inr),categories(id,name,emoji)';
+const TPL_FIELDS = 'id,name,thumb_path,status,is_active,color_from,color_to,custom_price_inr,price_tiers(price_inr),categories(id,name,emoji)';
 
 function toPick(t: TplRow): PickTemplate {
   return {
     id: t.id, name: t.name, thumb: templateMediaUrl(t.thumb_path), colors: [t.color_from, t.color_to],
     price: t.custom_price_inr ?? t.price_tiers?.price_inr ?? 0,
-    live: t.is_active && t.status === 'published', isPhoto: t.output_type === 'image',
+    live: t.is_active && t.status === 'published',
     categoryId: t.categories?.id ?? null,
     category: t.categories ? `${t.categories.emoji ?? ''} ${t.categories.name}`.trim() : '',
   };

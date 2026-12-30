@@ -16,8 +16,8 @@ function Badge({ s }: { s: string }) {
 
 /** Art, preview and publish for one saved template. Polls ONE small row every 3 s while a job is running. */
 export function StudioPanel({
-  id, initial, slots, isImage,
-}: { id: string; initial: StudioStatus; slots: SlotShape[]; isImage: boolean }) {
+  id, initial, slots,
+}: { id: string; initial: StudioStatus; slots: SlotShape[] }) {
   const [s, setS] = useState(initial);
   const [msg, setMsg] = useState('');
   const [videoError, setVideoError] = useState(false);
@@ -108,14 +108,11 @@ export function StudioPanel({
           <div className="flex items-center gap-2"><h3 className="text-sm font-semibold">2. Preview</h3><Badge s={s.preview_status} /></div>
           <div className="relative mx-auto flex aspect-[9/16] w-full max-w-[300px] items-center justify-center overflow-hidden rounded-2xl border border-line bg-black shadow-glow">
             {s.preview_url && !videoError
-              ? s.preview_type === 'image'
-                // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={s.preview_url} alt="Preview" className="h-full w-full object-contain" onError={() => setVideoError(true)} />
-                : <video key={s.preview_url} src={s.preview_url} controls playsInline loop preload="metadata"
+              ? <video key={s.preview_url} src={s.preview_url} controls playsInline loop preload="metadata"
                     className="h-full w-full object-contain" onError={() => setVideoError(true)} />
               : <span className="p-4 text-center text-xs text-ink-faint">
                   {videoError ? 'The video could not be loaded. Open it in a new tab, or make the preview again.'
-                    : isImage ? 'Preview uses sample photos' : 'The preview uses sample photos, a sample name and the song (AI song from your prompt, or your own)'}
+                    : 'The preview uses sample photos, a sample name and the song (AI song from your prompt, or your own)'}
                 </span>}
             {/* An older video stays visible (marked) while a new one renders, or when the design changed since. */}
             {s.preview_url && !videoError && s.preview_status !== 'ready' && (
@@ -137,7 +134,7 @@ export function StudioPanel({
               <a href={s.preview_url} download className="text-violet hover:underline">Download</a>
             </div>
           )}
-          {!isImage && s.preview_status === 'ready' && !videoError && <p className="text-center text-xs text-ink-faint">Press play: the preview includes the song. Sound is on.</p>}
+          {s.preview_status === 'ready' && !videoError && <p className="text-center text-xs text-ink-faint">Press play: the preview includes the song. Sound is on.</p>}
           {s.sample_credits.length > 0 && (
             <p className="text-center text-[11px] text-ink-faint">
               Sample photos by{' '}
@@ -161,7 +158,7 @@ export function StudioPanel({
           {s.preview_error && <p className="text-xs text-danger">{s.preview_error}</p>}
           <button className="btn-glass w-full" disabled={pending || previewBusy || s.art_status !== 'ready'}
             onClick={() => run(() => generatePreview(id), { preview_status: 'queued', preview_error: null })}>
-            {previewBusy ? (isImage ? 'Making preview…' : 'Rendering video… (about a minute)') : s.preview_status === 'ready' ? 'Regenerate preview' : 'Generate preview'}
+            {previewBusy ? 'Rendering video… (about a minute)' : s.preview_status === 'ready' ? 'Regenerate preview' : 'Generate preview'}
           </button>
 
           <h3 className="pt-2 text-sm font-semibold">3. Publish</h3>

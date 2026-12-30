@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated from 'react-native-reanimated';
-import { useDeleteAccount, useDisplayName, useLibrary, useMe, useSetPushEnabled } from '@/api/hooks';
+import { useBilling, useDeleteAccount, useDisplayName, useLibrary, useMe, useSetPushEnabled } from '@/api/hooks';
 import {
   AppText,
   Avatar,
@@ -21,6 +21,7 @@ import {
   Toggle,
   showAlert,
 } from '@/components';
+import { env } from '@/config/env';
 import { features } from '@/config/features';
 import { brand } from '@/config/brand';
 import { useAppLanguage, useT } from '@/i18n';
@@ -107,6 +108,9 @@ export default function Profile() {
       },
     });
   };
+
+  const billing = useBilling().data;
+  const planValue = !billing ? undefined : billing.unlimited ? t.billing.unlimited : billing.freeVideo ? t.billing.freeVideo : t.billing.credits(billing.credits);
 
   const videos = data.filter((d) => d.kind === 'video');
   const stats = [
@@ -211,6 +215,7 @@ export default function Profile() {
       <Animated.View entering={enterUp(stagger(4))} style={styles.lists}>
         <GlassCard tone="soft" padding={6}>
           {features.freeForAll ? null : <Row icon="card" label={tp.paymentHistory} />}
+          {env.credits ? <Row icon="bolt" label={t.billing.title} value={planValue} onPress={() => router.push('/credits')} /> : null}
           <Row icon="star" label={tp.inboxRewards} onPress={() => router.push('/notifications')} />
           <Row icon="bell" label={tp.notifications} right={<Toggle value={notifications} onChange={(v) => void toggleNotifications(v)} label={tp.notifications} />} />
           <Row icon="globe" label={t.common.language} value={t.common.languageNames[lang]} onPress={() => setLanguageOpen(true)} />

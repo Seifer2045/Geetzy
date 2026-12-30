@@ -7,7 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { useTemplate } from '@/api/hooks';
-import { AppText, Badge, Button, Icon, IconButton, type IconName, IconSwap, PlayGlyph, PressableScale, BrandLoader } from '@/components';
+import { AppText, Badge, Button, CreditPill, Icon, IconButton, type IconName, IconSwap, PlayGlyph, PressableScale, BrandLoader } from '@/components';
 import { useT } from '@/i18n';
 import { useCreateFlow } from '@/store/createFlow';
 import { colors, enterUp, FONT_CAP_TIGHT, MAX_CONTENT_W, radius, screenPadding, stagger, useLayout, useMediaSize } from '@/theme';
@@ -79,6 +79,7 @@ export default function TemplatePreview() {
       >
         <View style={styles.topBar}>
           <IconButton icon="back" label={tr.common.goBack} size={40} tone="dark" onPress={() => router.back()} />
+          <CreditPill />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <IconButton label={saved ? c.removeSaved : c.saveTemplate} size={40} tone="dark" onPress={() => setSaved((s) => !s)}>
               <IconSwap active={saved} on={<Icon name="heart" size={20} color={colors.pink} strokeWidth={2.4} />} off={<Icon name="heart" size={20} />} />
@@ -190,7 +191,7 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: MAX_CONTENT_W, alignSelf: 'center' },
   loading: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0.22 },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: screenPadding },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: screenPadding },
   cardWrap: { alignItems: 'center', marginTop: 16 },
   card: {
     borderRadius: radius.xxl,

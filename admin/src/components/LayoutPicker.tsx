@@ -3,7 +3,7 @@
 export type SlotShape = { x: number; y: number; w: number; h: number; radius?: number; rotate?: number };
 /** Video layout with no decorative frame (id of the row in the layouts table). */
 export const FREE_LAYOUT = 'free';
-export type LayoutOption = { id: string; name: string; kind: 'video' | 'image'; slots: SlotShape[]; photo_count: number };
+export type LayoutOption = { id: string; name: string; slots: SlotShape[]; photo_count: number };
 
 /** A 9:16 sketch of the layout: each rectangle is where one user photo goes. */
 export function LayoutSketch({ slots, className = '' }: { slots: SlotShape[]; className?: string }) {

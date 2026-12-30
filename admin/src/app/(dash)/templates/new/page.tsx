@@ -7,27 +7,25 @@ import { isShotstack, type SuggestedForm } from '@/lib/analyzer';
 import { templateMediaUrl } from '@/lib/storage';
 import type { LayoutOption } from '@/components/LayoutPicker';
 
-type Props = { searchParams: Promise<{ type?: string; cat?: string; analysis?: string }> };
+type Props = { searchParams: Promise<{ cat?: string; analysis?: string }> };
 
 export const maxDuration = 120; // Fix with AI (server action on this page) can take a minute
 
 export default async function NewTemplate({ searchParams }: Props) {
   await requireAdmin();
   const sp = await searchParams;
-  const type = sp.type === 'image' ? 'image' : 'song_video';
   const [cats, tiers, layouts] = await Promise.all([
-    db().from('categories').select('id,name,emoji').eq('output_type', type).order('sort_order'),
+    db().from('categories').select('id,name,emoji').eq('output_type', 'song_video').order('sort_order'),
     db().from('price_tiers').select('id,price_inr').eq('active', true).order('price_inr'),
-    db().from('layouts').select('id,name,kind,slots,photo_count').order('sort_order'),
+    db().from('layouts').select('id,name,slots,photo_count').eq('kind', 'video').order('sort_order'),
   ]);
-  const isImage = type === 'image';
 
   // "Create template from this" on a finished Video analyzer result: start with its design, photo count, length and song prompt.
-  let start: TemplateData = { ...EMPTY_TEMPLATE, category_id: sp.cat ?? '', song_mode: isImage ? 'none' : 'ai' };
+  let start: TemplateData = { ...EMPTY_TEMPLATE, category_id: sp.cat ?? '', song_mode: 'ai' };
   let fromAnalysis: string | null = null;
   let oldAnalysis = false; // made before the switch to Shotstack: its design cannot be used
   let originalAudio: string | null = null; // the reference video's own sound = the shared song (no AI song)
-  if (!isImage && sp.analysis && /^[0-9a-f-]{36}$/.test(sp.analysis)) {
+  if (sp.analysis && /^[0-9a-f-]{36}$/.test(sp.analysis)) {
     const { data: a } = await db().from('video_analyses').select('file_name,form,movie_json,status,audio_path').eq('id', sp.analysis).maybeSingle();
     const f = a?.form as SuggestedForm | null;
     oldAnalysis = !!a?.movie_json && !isShotstack(a.movie_json);
@@ -48,8 +46,8 @@ export default async function NewTemplate({ searchParams }: Props) {
   }
   return (
     <div className="space-y-4">
-      <Link href={isImage ? '/photo-templates' : '/templates'} className="text-sm text-ink-muted hover:text-ink">← Back</Link>
-      <h1 className="text-2xl font-extrabold tracking-tight">New {isImage ? 'photo' : 'video'} template</h1>
+      <Link href="/templates" className="text-sm text-ink-muted hover:text-ink">← Back</Link>
+      <h1 className="text-2xl font-extrabold tracking-tight">New video template</h1>
       {oldAnalysis && (
         <p className="card border-gold/40 p-3 text-sm text-gold">
           That Video analyzer result has an old (JSON2Video) design. Open it and press <b>Design again</b> to get a Shotstack version first.
@@ -65,7 +63,6 @@ export default async function NewTemplate({ searchParams }: Props) {
         categories={cats.data ?? []}
         tiers={tiers.data ?? []}
         layouts={(layouts.data ?? []) as LayoutOption[]}
-        isImage={isImage}
         canDelete={false}
         studio={null}
         songUrl={templateMediaUrl(originalAudio)}

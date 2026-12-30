@@ -1,6 +1,7 @@
 """API contract — keep in sync with mobile/src/api/types.ts (camelCase on the wire)."""
 from datetime import date, datetime
 from typing import Annotated, Literal, Optional, Union
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
@@ -158,6 +159,8 @@ class CreateGiftInput(_Names):
     birth_month: Optional[int] = Field(default=None, ge=1, le=12)
     birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
     photo_paths: list[str] = Field(min_length=1, max_length=10)  # gift-uploads bucket
+    # One id per create flow: the same request again (double tap, lost connection) returns the same gift, charged once.
+    request_id: Optional[UUID] = None
     # None for photo templates and for templates whose song mode is "none"
     song: Optional[Annotated[Union[AiSongInput, UploadSongInput], Field(discriminator="type")]] = None
 
@@ -358,6 +361,79 @@ class Rewards(Camel):
     free_videos: int
     unlimited_until: Optional[datetime] = None
     vouchers: list[Voucher]
+
+
+# ───────────────────────────────────────────── credits + plan (services/billing.py)
+class PlanTextsOut(Camel):
+    badge: str
+    title: str
+    subtitle: str
+
+
+class OfferTextsOut(Camel):
+    trial: PlanTextsOut
+    monthly: PlanTextsOut
+    benefits: list[str]
+
+
+class BillingPrices(Camel):
+    """Today's offer (admin → Plans & pricing). A subscriber's own price is in BillingPlan."""
+    offer_id: int
+    trial_enabled: bool
+    texts: dict[Literal["en", "hi"], OfferTextsOut]
+    video_credits: int
+    trial_inr: int
+    trial_credits: int
+    trial_days: int
+    monthly_inr: int
+    monthly_credits: int
+
+
+class BillingPlan(Camel):
+    state: Literal["trial", "active", "payment_failed", "cancelled"]
+    next_charge_at: Optional[datetime] = None  # the next ₹299; null once cancelled
+    ends_at: Optional[datetime] = None         # end of the trial or paid month
+    can_cancel: bool = False
+    test_mode: bool = False
+    monthly_inr: int      # what THIS user pays; a later price change does not touch it
+    monthly_credits: int
+
+
+class CreditEntry(Camel):
+    id: str
+    kind: Literal["trial", "monthly", "admin", "scratch", "video", "free_video", "returned", "expired", "cleared"]
+    delta: int
+    created_at: datetime
+
+
+class Billing(Camel):
+    credits: int
+    free_video: bool
+    unlimited: bool
+    can_make_video: bool
+    plan: Optional[BillingPlan] = None
+    trial_available: bool
+    prices: BillingPrices
+    history: list[CreditEntry]
+
+
+class SubscribeInput(Camel):
+    offer_id: Optional[int] = None  # the offer the user saw; a different one now = 409 offer_changed
+
+
+class Checkout(Camel):
+    """What the app needs to open Razorpay's checkout. The amount is only shown; Razorpay charges what the server set up."""
+    key_id: str
+    subscription_id: str
+    kind: Literal["trial", "monthly"]
+    amount_inr: int
+    test_mode: bool
+
+
+class VerifyCheckoutInput(Camel):
+    payment_id: str = Field(pattern=r"^pay_[A-Za-z0-9]+$", max_length=60)
+    subscription_id: str = Field(pattern=r"^sub_[A-Za-z0-9]+$", max_length=60)
+    signature: str = Field(max_length=200)
 
 
 Gift.model_rebuild()  # Gift.offer refers to Offer, defined after it

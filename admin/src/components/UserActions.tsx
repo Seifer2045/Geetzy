@@ -13,23 +13,23 @@ function Msg({ s }: { s: ActionState }) {
   return null;
 }
 
-export function GrantForm({ userId }: { userId: string }) {
+export function GrantForm({ userId, perVideo }: { userId: string; perVideo: number }) {
   const [state, action, pending] = useActionState(grantAction, init);
   return (
     <form action={action} className="card space-y-3 p-4">
-      <h3 className="text-sm font-semibold">Grant free videos</h3>
+      <h3 className="text-sm font-semibold">Give credits</h3>
       <input type="hidden" name="userId" value={userId} />
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="label">Type</label>
           <select name="kind" className="input">
-            <option value="credits">Free videos (count)</option>
+            <option value="credits">Credits ({perVideo} = one video)</option>
             <option value="unlimited">Unlimited (days)</option>
           </select>
         </div>
         <div>
           <label className="label">Amount</label>
-          <input name="amount" type="number" min={1} max={100000} defaultValue={1} className="input" required />
+          <input name="amount" type="number" min={1} max={100000} defaultValue={perVideo} className="input" required />
         </div>
       </div>
       <div>
@@ -48,7 +48,7 @@ export function BlockForm({ userId, blocked }: { userId: string; blocked: boolea
     <form
       action={action} className="space-y-2"
       onSubmit={(e) => {
-        const ok = window.confirm(blocked ? 'Unblock this user? They can sign in and make videos again.' : 'Block this user? They will not be able to use the app.');
+        const ok = window.confirm(blocked ? 'Unblock this user? They can sign in and make videos again.' : 'Block this user? They will not be able to use the app. A running autopay plan is cancelled.');
         if (!ok) e.preventDefault();
       }}
     >
@@ -67,7 +67,7 @@ export function ClearCreditsForm({ userId }: { userId: string }) {
   return (
     <form
       action={action} className="space-y-2"
-      onSubmit={(e) => { if (!window.confirm('Remove all free videos and Unlimited from this user?')) e.preventDefault(); }}
+      onSubmit={(e) => { if (!window.confirm('Remove all credits and Unlimited from this user? A running plan keeps charging; cancel it with Block or in Razorpay.')) e.preventDefault(); }}
     >
       <input type="hidden" name="userId" value={userId} />
       <Msg s={state} />
@@ -82,7 +82,7 @@ export function DeleteForm({ userId, email }: { userId: string; email: string })
     <form action={action} className="card space-y-3 border-danger/40 p-4">
       <h3 className="text-sm font-semibold text-danger">Delete user permanently</h3>
       <p className="text-xs text-ink-muted">
-        Deletes the account, all videos, photos, songs, payments and files. This cannot be undone.
+        Cancels autopay, then deletes the account, all videos, photos, songs and files. Plan payment records stay, without the name. This cannot be undone.
         Type <b className="text-ink">{email || userId}</b> to confirm.
       </p>
       <input type="hidden" name="userId" value={userId} />

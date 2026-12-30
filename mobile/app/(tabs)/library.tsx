@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, Share, StyleSheet, useWindowDimensions, Vie
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated from 'react-native-reanimated';
-import { useLibrary } from '@/api/hooks';
+import { useGift, useLibrary } from '@/api/hooks';
 import type { LibraryItem } from '@/api/types';
 import {
   AppText,
@@ -24,19 +24,20 @@ import {
   LoadingView,
 } from '@/components';
 import { peekScrollProps, usePeek } from '@/hooks/usePeek';
+import { features } from '@/config/features';
 import { getT, useT } from '@/i18n';
 import { colors, enterUp, FONT_CAP_TIGHT, fonts, gridColumns, MAX_WIDE_W, radius, screenPadding, spacing, stagger } from '@/theme';
+import { formatPrice } from '@/utils/format';
 import { librarySubtitle, libraryTitle } from '@/utils/libraryText';
 
-type Filter = 'all' | 'video' | 'photo' | 'draft';
+type Filter = 'all' | 'video' | 'draft';
 
 /** Badge colour per status; the badge text comes from `t.library.status`. */
-const STATUS_TONE: Record<LibraryItem['status'], 'success' | 'gold' | 'pink' | 'light' | 'muted'> = {
+const STATUS_TONE: Record<LibraryItem['status'], 'success' | 'gold' | 'pink' | 'muted'> = {
   hd: 'success',
   preview: 'gold',
   making: 'pink',
   failed: 'muted',
-  photo: 'light',
   draft: 'muted',
 };
 
@@ -65,14 +66,16 @@ export default function Library() {
     () => ({
       all: data.length,
       video: data.filter((d) => d.kind === 'video').length,
-      photo: data.filter((d) => d.kind === 'photo').length,
       draft: data.filter((d) => d.kind === 'draft').length,
     }),
     [data],
   );
   const items = filter === 'all' ? data : data.filter((d) => d.kind === filter);
   const waiting = data.find((d) => d.status === 'preview');
-  const thumbH = (item: LibraryItem) => Math.round(cardW * (item.kind === 'photo' ? PHOTO_ASPECT : TEMPLATE_ASPECT));
+  // What the tap really costs: the same price as the preview screen (voucher first). Free app = nothing to look up.
+  const { data: waitingGift } = useGift(features.freeForAll ? undefined : (waiting?.giftId ?? undefined));
+  const waitingPrice = features.freeForAll ? 0 : (waitingGift?.offer?.price ?? waitingGift?.price);
+  const thumbH = Math.round(cardW * TEMPLATE_ASPECT);
 
   const openItem = (item: LibraryItem) => {
     if ((item.status === 'making' || item.status === 'failed') && item.giftId) router.push({ pathname: '/create/making', params: { giftId: item.giftId } });
@@ -103,7 +106,6 @@ export default function Library() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
           <Chip label={t.library.filters.all} count={counts.all} selected={filter === 'all'} onPress={() => setFilter('all')} />
           <Chip label={t.library.filters.video} count={counts.video} selected={filter === 'video'} onPress={() => setFilter('video')} />
-          <Chip label={t.library.filters.photo} count={counts.photo} selected={filter === 'photo'} onPress={() => setFilter('photo')} />
           <Chip label={t.library.filters.draft} count={counts.draft} selected={filter === 'draft'} onPress={() => setFilter('draft')} />
         </ScrollView>
       </Animated.View>
@@ -118,11 +120,13 @@ export default function Library() {
                 {t.library.waitingHint}
               </AppText>
             </View>
-            <View style={styles.unlock}>
-              <AppText variant="label" maxScale={FONT_CAP_TIGHT} style={{ color: colors.goldInk, fontFamily: fonts.bold, fontSize: 12 }}>
-                ₹49
-              </AppText>
-            </View>
+            {waitingPrice === undefined ? null : (
+              <View style={styles.unlock}>
+                <AppText variant="label" maxScale={FONT_CAP_TIGHT} style={{ color: colors.goldInk, fontFamily: fonts.bold, fontSize: 12 }}>
+                  {formatPrice(waitingPrice)}
+                </AppText>
+              </View>
+            )}
           </PressableScale>
         </Animated.View>
       ) : null}
@@ -145,7 +149,7 @@ export default function Library() {
                 <LibraryCard
                   item={item}
                   width={cardW}
-                  height={thumbH(item)}
+                  height={thumbH}
                   onPress={() => openItem(item)}
                 />
               </Animated.View>
@@ -158,7 +162,6 @@ export default function Library() {
 }
 
 const GRID_GAP = 12;
-const PHOTO_ASPECT = 5 / 4;
 const SHADE_TOP = ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)'] as const;
 const SHADE_BOTTOM = ['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)'] as const;
 
@@ -231,13 +234,6 @@ const LibraryCard = memo(({ item, width, height, onPress }: CardProps) => {
             {making ? (
               <View style={styles.track}>
                 <GradientFill style={{ height: 4, borderRadius: 2, width: `${pct}%` }} />
-              </View>
-            ) : item.kind === 'photo' ? (
-              <View style={styles.glassPill}>
-                <Icon name="image" size={11} />
-                <AppText variant="micro" maxScale={1.1}>
-                  {t.library.photo}
-                </AppText>
               </View>
             ) : item.kind === 'video' ? (
               <View style={styles.glassPill}>

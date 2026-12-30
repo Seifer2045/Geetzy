@@ -9,16 +9,18 @@ from ..db import MEDIA_BUCKET, UPLOADS_BUCKET, db, one, remove_folder, signed_ur
 from ..i18n import clean as clean_lang, tr
 from ..pipeline import poster_path
 from ..schemas import CreateGiftInput, Gift, LibraryItem, Me, MyDate, OnboardingInput, UpdateMeInput
-from ..services import rewards
+from ..providers.razorpay import RazorpayError
+from ..services import billing, offers, rewards
 from ..services.birthday import DATE_LABEL, DATE_LABEL_HI, date_kind, valid as valid_birthday
 from ..services.song_draft import approved_draft
+from .billing import credits_on
 from .common import GIFT_SELECT, check_own_path, ensure_active, needs_date, needs_year, own_gift, template_media_url, to_gift
 
 router = APIRouter()
 
 
 @router.post("/gifts", response_model=Gift, response_model_by_alias=True)
-def create_gift(body: CreateGiftInput, user: AuthUser = Depends(current_user)):
+def create_gift(body: CreateGiftInput, user: AuthUser = Depends(current_user), credits: bool = Depends(credits_on)):
     ensure_active(user)
     photos = [check_own_path(p, user) for p in body.photo_paths]
     tpl = one(db().table("templates").select("song_mode, duration_sec, needs_date, needs_year, date_kind, occasion, categories(slug)").eq("id", body.template_id)
@@ -63,7 +65,10 @@ def create_gift(body: CreateGiftInput, user: AuthUser = Depends(current_user)):
                 "upload_file_name": body.song.file_name, "upload_duration_sec": body.song.duration_sec,
                 "trim_start_sec": body.song.trim_start_sec, "fade": body.song.fade}
     try:
-        created = db().rpc("create_gift", {
+        # With credits the gift and its payment are one transaction (create_gift_charged); without, nothing is charged.
+        charge = {"p_cost": offers.current()["video_credits"], "p_request_id": str(body.request_id) if body.request_id else None} if credits else {}
+        created = db().rpc("create_gift_charged" if credits else "create_gift", {
+            **charge,
             "p_user_id": user.id, "p_template_id": body.template_id,
             "p_recipient_name": body.recipient_name.strip(), "p_sender_name": body.sender_name.strip(),
             "p_fun_fact": body.fun_fact.strip(), "p_photo_paths": photos, "p_song": song,
@@ -72,6 +77,8 @@ def create_gift(body: CreateGiftInput, user: AuthUser = Depends(current_user)):
         }).execute().data
     except APIError as e:
         msg = e.message or ""
+        if "insufficient_credits" in msg:
+            raise billing.not_enough()
         if "template_not_found" in msg:
             raise HTTPException(404, tr("Template not found", "टेम्पलेट नहीं मिला"))
         if "blocked" in msg:
@@ -215,7 +222,12 @@ def update_me(body: UpdateMeInput, user: AuthUser = Depends(current_user)):
 
 @router.delete("/me")
 def delete_account(user: AuthUser = Depends(current_user)):
-    """Deletes the user's files, then the auth user (all rows cascade)."""
+    """Stops the autopay, deletes the user's files, then the auth user (all rows cascade; payment records stay without a user)."""
+    try:
+        billing.stop_for_good(user.id)  # first: a deleted account must never be charged again
+    except RazorpayError:
+        raise HTTPException(503, tr("We could not stop your monthly plan, so your account was not deleted. Please try again in a minute.",
+                                    "हम आपका मासिक प्लान बंद नहीं कर पाए, इसलिए अकाउंट डिलीट नहीं हुआ। कृपया एक मिनट बाद फिर से कोशिश करें।"))
     for bucket in (UPLOADS_BUCKET, MEDIA_BUCKET):
         remove_folder(bucket, user.id)
     db().auth.admin.delete_user(user.id)

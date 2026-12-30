@@ -7,7 +7,7 @@ Next.js app in `admin/`, deployed as its **own Vercel project**. It talks to Sup
 |---|---|
 | Overview | users, free-credit holders, videos made, paid, revenue, AI cost, 30-day chart, latest failures (numbers come from the `daily_stats` rollup, cached 60 s) |
 | Users | search + filter, 25 per page (keyset pagination). Detail: profile, purchases, videos, AI usage, grants. Grant free videos / unlimited days, block, **permanent delete** (super only) |
-| Video templates / Photo templates | **Template builder** (see below), drag-and-drop order inside a category |
+| Video templates | **Template builder** (see below), drag-and-drop order inside a category |
 | Categories | add, hide, drag-and-drop order. The app reads them from `GET /categories` |
 | API keys (super) | per provider: last 4 digits, usage, **Test key**, **Rotate** (tests key → Vercel env var → redeploy) |
 | Audit log | every admin action |
@@ -33,7 +33,7 @@ Next.js app in `admin/`, deployed as its **own Vercel project**. It talks to Sup
 - The backend never shows or stores full API keys; the admin only saves last 4 digits (`api_providers`). Real keys stay in Vercel env vars.
 - Free credits: when a user pays on the preview screen, `/payments/verify` first calls `consume_credit` (unlimited → no charge, else −1 credit). A `payments` row with `provider='credit'`, amount 0 is written.
 - Blocked users get 403 on `/gifts` and `/payments/verify`.
-- Photo templates (`output_type='image'`) are composed with Pillow (photos in the layout's slots on the template background): full-size JPG kept as `hd_path`, small watermarked JPG as the preview. No AI call.
+- **Photo templates were removed from the app and the admin (2026-12-28).** Only video templates exist; new categories are always `song_video`. The backend and database still know `output_type='image'` (unused, no rows).
 - Deleting a user removes Storage files in both buckets, then `auth.admin.deleteUser`; the DB cascades everything else (including `payments`). Only the user id is kept in the audit log.
 - Categories keep `legacy_occasion` so old app builds and `gifts.occasion` keep working. New categories default to `festival` there.
 - Shotstack horizontal layout of the built-in design (text size/position) is a first guess — check a horizontal preview.

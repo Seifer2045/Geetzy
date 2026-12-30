@@ -165,7 +165,19 @@ def _make_song_and_render(g: dict) -> None:
         song = {**song, "audio_path": path}
 
     _set_status(g["id"], "rendering", error=None)
-    start_render(g, "preview", song=song, tpl=tpl)
+    # Prepaid with credits: straight to the HD video. No watermarked preview = one Shotstack render instead of two.
+    start_render(g, "hd" if g.get("charge_kind") else "preview", song=song, tpl=tpl)
+
+
+def _finish_prepaid(g: dict, *, preview_path: str, hd_path: str) -> None:
+    """A video paid with credits (or the free first one) is done: unlocked at once, and the user hears about it."""
+    _set_status(g["id"], "paid", preview_path=preview_path, hd_path=hd_path, error=None)  # first: the video matters most
+    db().table("payments").insert({"gift_id": g["id"], "user_id": g["user_id"], "provider": "credit", "amount_inr": 0,
+                                   "status": "verified", "verified_at": _now().isoformat()}).execute()
+    db().rpc("increment_made_count", {"p_template_id": g["template_id"]}).execute()
+    from .services import notify
+
+    notify.gift_event(g["id"], "preview_ready")
 
 
 # ───────────────────────────────────────────────────────────── photo templates (styled still image)
@@ -192,6 +204,9 @@ def _compose_photo_template(g: dict, tpl: dict) -> None:
     base = f"{g['user_id']}/{g['id']}"
     full_path = upload_bytes(MEDIA_BUCKET, f"{base}/full.jpg", full, "image/jpeg")
     preview_path = upload_bytes(MEDIA_BUCKET, f"{base}/preview.jpg", make_preview(full), "image/jpeg")
+    if g.get("charge_kind"):
+        _finish_prepaid(g, preview_path=preview_path, hd_path=full_path)
+        return
     # hd_url is only returned to the app once the gift is paid, so storing hd_path now is safe.
     _set_status(g["id"], "preview_ready", preview_path=preview_path, hd_path=full_path, error=None)
     db().rpc("increment_made_count", {"p_template_id": g["template_id"]}).execute()
@@ -306,10 +321,13 @@ def on_render_done(job_id: str, *, success: bool, video_url: str | None, error: 
         video = httpx.get(video_url, timeout=120, follow_redirects=True)
         video.raise_for_status()
         path = upload_bytes(MEDIA_BUCKET, f"{g['user_id']}/{g['id']}/{job['kind']}.mp4", video.content, "video/mp4")
-        if job["kind"] == "preview":
+        prepaid = job["kind"] == "hd" and g["status"] == "rendering"  # paid with credits: this HD is the first video
+        if job["kind"] == "preview" or prepaid:
             _save_poster(g, video.content)
         db().table("render_jobs").update({"status": "done", **finished}).eq("id", job_id).execute()
-        if job["kind"] == "hd":
+        if prepaid:
+            _finish_prepaid(g, preview_path=path, hd_path=path)
+        elif job["kind"] == "hd":
             _update_gift(g["id"], hd_path=path)
         elif g["status"] == "rendering":
             _set_status(g["id"], "preview_ready", preview_path=path, error=None)
@@ -319,7 +337,7 @@ def on_render_done(job_id: str, *, success: bool, video_url: str | None, error: 
         return "done"
 
     db().table("render_jobs").update({"status": "error", "error": (error or "Render failed")[:500], **finished}).eq("id", job_id).execute()
-    if job["kind"] == "preview" and g["status"] == "rendering":
+    if g["status"] == "rendering" and (job["kind"] == "preview" or g.get("charge_kind")):
         retry = g["attempts"] < MAX_ATTEMPTS
         _set_status(g["id"], "queued" if retry else "failed", error=error or "Render failed")
     # HD failures are retried by sweep()

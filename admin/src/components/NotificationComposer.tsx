@@ -17,7 +17,7 @@ const BODY_MAX = 180;
  * Write a push or an in-app pop-up, pick who gets it and when, and see it on a phone while typing.
  * Pushes to everyone need a typed "SEND". "Send test to me" pushes it to the admin's own phone first.
  */
-export function NotificationComposer({ routes, adminEmail, initial }: { routes: Route[]; adminEmail: string; initial?: ComposerInitial }) {
+export function NotificationComposer({ routes, adminEmail, perVideo, initial }: { routes: Route[]; adminEmail: string; perVideo: number; initial?: ComposerInitial }) {
   const router = useRouter();
   const c = initial?.campaign;
   const [state, action, saving] = useActionState<CampaignState, FormData>(createCampaign, {});
@@ -40,8 +40,6 @@ export function NotificationComposer({ routes, adminEmail, initial }: { routes: 
   const [segment, setSegment] = useState(c?.audience.segment ?? 'new_7d');
   const [alsoPush, setAlsoPush] = useState(c?.also_push ?? false);
   const [when, setWhen] = useState<'now' | 'later'>('now');
-  const [rewardKind, setRewardKind] = useState<'credit' | 'discount'>(c?.reward?.kind ?? 'discount');
-  const [discountMode, setDiscountMode] = useState<'percent' | 'amount'>(c?.reward?.amount_off ? 'amount' : 'percent');
   const [force, setForce] = useState(c?.update_cfg?.force ?? false);
   const [confirm, setConfirm] = useState('');
   const [testMsg, setTestMsg] = useState<CampaignState>({});
@@ -100,7 +98,7 @@ export function NotificationComposer({ routes, adminEmail, initial }: { routes: 
                 value={popupType}
                 onChange={(v) => setPopupType(v as PopupType)}
                 options={[
-                  { value: 'scratch', label: 'Scratch card', hint: 'A free video or a discount' },
+                  { value: 'scratch', label: 'Scratch card', hint: 'Credits for a free video' },
                   { value: 'update', label: 'Update the app', hint: 'Send them to Play Store' },
                   { value: 'info', label: 'Notice', hint: 'News, offer, information' },
                 ]}
@@ -155,42 +153,9 @@ export function NotificationComposer({ routes, adminEmail, initial }: { routes: 
 
         {popup && popupType === 'scratch' && (
           <Section n={3} title="Scratch card prize" hint="The server decides who wins; a user can scratch a card only once.">
-            <Choice
-              name="reward_kind"
-              value={rewardKind}
-              onChange={(v) => setRewardKind(v as 'credit' | 'discount')}
-              columns="sm:grid-cols-2"
-              options={[
-                { value: 'discount', label: 'Discount on next video', hint: 'Price drops to a lower Play tier' },
-                { value: 'credit', label: 'Free HD video', hint: 'Added to their free videos' },
-              ]}
-            />
-            {rewardKind === 'credit' ? (
-              <Field label="Free HD videos">
-                <input name="credits" type="number" min={1} max={10} defaultValue={c?.reward?.credits ?? 1} className="input w-32" />
-              </Field>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Discount type">
-                  <select name="discount_mode" className="input" value={discountMode} onChange={(e) => setDiscountMode(e.target.value as 'percent' | 'amount')}>
-                    <option value="percent">% off</option>
-                    <option value="amount">₹ off</option>
-                  </select>
-                </Field>
-                {discountMode === 'percent' ? (
-                  <Field label="% off" hint="100% = a free video">
-                    <input name="percent_off" type="number" min={1} max={100} defaultValue={c?.reward?.percent_off ?? 20} className="input" />
-                  </Field>
-                ) : (
-                  <Field label="₹ off">
-                    <input name="amount_off" type="number" min={1} max={1000} defaultValue={c?.reward?.amount_off ?? 20} className="input" />
-                  </Field>
-                )}
-                <Field label="Valid for (days)">
-                  <input name="valid_days" type="number" min={1} max={90} defaultValue={c?.reward?.valid_days ?? 7} className="input" />
-                </Field>
-              </div>
-            )}
+            <Field label="Videos to win" hint={`Each one adds ${perVideo} credits, enough for one video. These credits never end.`}>
+              <input name="credits" type="number" min={1} max={10} defaultValue={c?.reward?.credits ?? 1} className="input w-32" />
+            </Field>
             <Field label="Win chance (%)" hint="100 = everyone wins. Lower = some get “Better luck next time”.">
               <input name="win_chance" type="number" min={1} max={100} defaultValue={c?.reward?.win_chance ?? 100} className="input w-32" />
             </Field>
@@ -315,7 +280,6 @@ export function NotificationComposer({ routes, adminEmail, initial }: { routes: 
             imageUrl={imageUrl}
             ctaLabel={ctaLabel}
             force={force}
-            rewardKind={rewardKind}
           />
         )}
       </aside>
@@ -379,7 +343,6 @@ function PhonePreview(p: {
   imageUrl: string | null;
   ctaLabel: string;
   force: boolean;
-  rewardKind: 'credit' | 'discount';
 }) {
   const title = p.title || 'Your title';
   const body = p.body || 'Your message shows here.';
@@ -418,7 +381,7 @@ function PhonePreview(p: {
                     <span className="flex h-12 w-12 items-center justify-center rounded-full border border-[#6E6688]/50 text-[#7E7699]">✦</span>
                     <span className="text-[11px] font-semibold text-[#6E6688]">Scratch here</span>
                   </div>
-                  <p className="mt-3 text-[10px] text-ink-muted">{p.rewardKind === 'credit' ? 'A free HD video' : 'A discount on the next video'}</p>
+                  <p className="mt-3 text-[10px] text-ink-muted">A free HD video</p>
                 </div>
               ) : p.popupType === 'update' ? (
                 <div className="text-center">

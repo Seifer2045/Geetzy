@@ -107,17 +107,15 @@ export async function saveTemplate(_prev: TplState, form: FormData): Promise<Tpl
   }
 
   const supabase = db();
-  const { data: cat } = await supabase.from('categories').select('slug,output_type').eq('id', v.category_id).maybeSingle();
+  const { data: cat } = await supabase.from('categories').select('slug').eq('id', v.category_id).eq('output_type', 'song_video').maybeSingle();
   if (!cat) return { error: 'Category not found.' };
-  const isImage = cat.output_type === 'image';
 
   // new templates must have a layout; older ones may stay on the classic slideshow (no layout)
-  let layout: { id: string; kind: string; photo_count: number } | null = null;
+  let layoutId: string | null = null;
   if (v.layout_id) {
-    const { data } = await supabase.from('layouts').select('id,kind,photo_count').eq('id', v.layout_id).maybeSingle();
+    const { data } = await supabase.from('layouts').select('id').eq('id', v.layout_id).eq('kind', 'video').maybeSingle();
     if (!data) return { error: 'Layout not found.' };
-    if ((data.kind === 'image') !== isImage) return { error: 'That layout does not fit this kind of template.' };
-    layout = data;
+    layoutId = data.id;
   } else if (!v.id) {
     return { error: 'Pick a layout.' };
   }
@@ -130,29 +128,28 @@ export async function saveTemplate(_prev: TplState, form: FormData): Promise<Tpl
 
   // A song file from the form: the preview sample of "User's own song", or the shared song of "Same song for all" when the
   // admin uses their own file (e.g. the reference video's audio from the analyzer) instead of generating one.
-  const fileSong = !isImage && (v.song_mode === 'upload' || (v.song_mode === 'fixed' && v.song_source === 'file'));
+  const fileSong = v.song_mode === 'upload' || (v.song_mode === 'fixed' && v.song_source === 'file');
   const row: Record<string, unknown> = {
     name: v.name,
     category_id: v.category_id,
     description: v.description,
     tags: v.tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12),
     style: v.style,
-    layout_id: layout?.id ?? null,
-    video_prompt: isImage ? '' : v.video_prompt,
+    layout_id: layoutId,
+    video_prompt: v.video_prompt,
     sample_query: v.sample_query.replace(/\s+/g, ' '),
-    song_prompt: isImage ? '' : v.song_prompt,
-    song_instrumental: !isImage && v.song_instrumental,
+    song_prompt: v.song_prompt,
+    song_instrumental: v.song_instrumental,
     song_provider: null, // ElevenLabs is the only maker; null = server default
     // A generated shared song is kept from the database (set below); AI songs and silent videos have none.
     default_song_path: fileSong ? v.default_song_path ?? null : null,
     default_song_start_sec: fileSong ? v.default_song_start_sec : 0,
-    song_source: !isImage && v.song_mode === 'fixed' ? v.song_source : 'generated',
-    date_kind: isImage ? null : v.date_kind, // only matters when the design shows a date
+    song_source: v.song_mode === 'fixed' ? v.song_source : 'generated',
+    date_kind: v.date_kind, // only matters when the design shows a date
     art_upload_path: v.art_upload_path ?? null,
-    // photo templates: the layout decides how many photos the user adds
-    photos_min: isImage && layout ? layout.photo_count : v.photos_min,
-    photos_max: isImage && layout ? layout.photo_count : v.photos_max,
-    song_mode: isImage ? 'none' : v.song_mode,
+    photos_min: v.photos_min,
+    photos_max: v.photos_max,
+    song_mode: v.song_mode,
     duration_sec: v.duration_sec,
     price_tier_id: tier.id,
     custom_price_inr: v.custom_price_inr ?? null,
@@ -166,15 +163,14 @@ export async function saveTemplate(_prev: TplState, form: FormData): Promise<Tpl
   };
 
   const revalidate = (id: string) => {
-    revalidatePath('/templates'); revalidatePath('/photo-templates'); revalidatePath(`/templates/${id}`);
+    revalidatePath('/templates'); revalidatePath(`/templates/${id}`);
   };
 
   if (v.id) {
     const { data: existing } = await supabase.from('templates')
-      .select('output_type,layout_id,art_upload_path,color_from,color_to,art_status,preview_status,duration_sec,default_song_path,default_song_start_sec,song_prompt,video_prompt,photos_max,song_mode,song_source,style,movie_json,song_json,song_status,song_instrumental,sample_query')
+      .select('layout_id,art_upload_path,color_from,color_to,art_status,preview_status,duration_sec,default_song_path,default_song_start_sec,song_prompt,video_prompt,photos_max,song_mode,song_source,style,movie_json,song_json,song_status,song_instrumental,sample_query')
       .eq('id', v.id).maybeSingle();
     if (!existing) return { error: 'Template not found.' };
-    if (existing.output_type !== cat.output_type) return { error: 'You cannot move a template to a category of the other type.' };
 
     // "Same song for all" + Generate with AI: the song comes from "Generate song", never from the form, so a save keeps it.
     // Anything else (leaving that mode, or using the admin's own file) drops the generated song's spoken-name timing:
@@ -201,11 +197,10 @@ export async function saveTemplate(_prev: TplState, form: FormData): Promise<Tpl
     const busyNow = ['queued', 'running'].includes(existing.art_status) || ['queued', 'running'].includes(existing.preview_status);
 
     // A pasted / changed / cleared design. An unchanged JSON is left alone.
-    const newMovie = isImage ? null : movieJson;
-    const movieChanged = JSON.stringify(newMovie) !== JSON.stringify(existing.movie_json ?? null);
+    const movieChanged = JSON.stringify(movieJson) !== JSON.stringify(existing.movie_json ?? null);
     if (movieChanged) {
-      Object.assign(row, newMovie
-        ? { movie_json: newMovie, movie_source: 'manual', movie_status: 'ready', movie_error: null, movie_hash: null }
+      Object.assign(row, movieJson
+        ? { movie_json: movieJson, movie_source: 'manual', movie_status: 'ready', movie_error: null, movie_hash: null }
         : { movie_json: null, movie_source: null, movie_status: 'none', movie_error: null, movie_hash: null });
     }
     let note = '';
@@ -239,13 +234,13 @@ export async function saveTemplate(_prev: TplState, form: FormData): Promise<Tpl
   const sort_order = (last?.[0]?.sort_order ?? 0) + 10;
   for (let i = 0; i < 5; i++) {
     const id = `TPL-${prefix}-${(randomBytes(2).readUInt16BE() % 9000) + 1000}`;
-    const movie = isImage || !movieJson ? {} : { movie_json: movieJson, movie_source: 'manual', movie_status: 'ready' };
+    const movie = !movieJson ? {} : { movie_json: movieJson, movie_source: 'manual', movie_status: 'ready' };
     const { error } = await supabase.from('templates').insert({ ...row, ...movie, id, sort_order, status: 'draft' });
     if (!error) {
       // The DB trigger only reacts to updates, so queue the free art build right after the insert.
       await supabase.from('templates').update({ art_status: 'queued' }).eq('id', id);
       await audit(admin.id, 'template.create', { type: 'template', id }, { name: v.name });
-      revalidatePath('/templates'); revalidatePath('/photo-templates');
+      revalidatePath('/templates');
       redirect(`/templates/${id}?created=1`);
     }
     if (error.code !== '23505') return { error: error.message };
@@ -328,13 +323,13 @@ export async function setPublished(id: string, publish: boolean): Promise<TplSta
     return { error: error.message.includes('template_not_ready') ? 'Generate the art and the preview first.' : error.message };
   }
   await audit(admin.id, publish ? 'template.publish' : 'template.unpublish', { type: 'template', id });
-  revalidatePath('/templates'); revalidatePath('/photo-templates'); revalidatePath(`/templates/${id}`);
+  revalidatePath('/templates'); revalidatePath(`/templates/${id}`);
   return { ok: true };
 }
 
 export type StudioStatus = {
   art_status: string; art_error: string | null; preview_status: string; preview_error: string | null;
-  status: string; art_bg_url: string | null; preview_url: string | null; preview_type: 'video' | 'image';
+  status: string; art_bg_url: string | null; preview_url: string | null;
   sample_credits: SampleCredit[];
   // "Same song for all": the shared ElevenLabs song made by "Generate song"
   song_mode: string; song_status: string; song_error: string | null; song_url: string | null;
@@ -344,13 +339,13 @@ export type StudioStatus = {
 export async function getStudioStatus(id: string): Promise<StudioStatus | null> {
   await assertAdmin();
   const { data } = await db().from('templates')
-    .select('art_status,art_error,preview_status,preview_error,status,art_bg_path,preview_url,output_type,sample_photos,photos_max,song_mode,song_status,song_error,default_song_path')
+    .select('art_status,art_error,preview_status,preview_error,status,art_bg_path,preview_url,sample_photos,photos_max,song_mode,song_status,song_error,default_song_path')
     .eq('id', id).maybeSingle();
   if (!data) return null;
   return {
     art_status: data.art_status, art_error: data.art_error, preview_status: data.preview_status,
     preview_error: data.preview_error, status: data.status, art_bg_url: templateMediaUrl(data.art_bg_path),
-    preview_url: data.preview_url, preview_type: data.output_type === 'image' ? 'image' : 'video',
+    preview_url: data.preview_url,
     sample_credits: sampleCredits(data.sample_photos, data.photos_max),
     song_mode: data.song_mode, song_status: data.song_status, song_error: data.song_error,
     song_url: data.song_mode === 'fixed' ? templateMediaUrl(data.default_song_path) : null,
@@ -367,9 +362,8 @@ export async function generateSong(id: string, prompt: string, instrumental: boo
   const songPrompt = prompt.trim();
   if (!songPrompt) return { error: 'Write what the song should be like first.' };
   if (songPrompt.length > 2000) return { error: 'The song idea is too long (max 2000 characters).' };
-  const { data: t } = await db().from('templates').select('output_type').eq('id', id).maybeSingle();
+  const { data: t } = await db().from('templates').select('id').eq('id', id).maybeSingle();
   if (!t) return { error: 'Template not found. Save it first.' };
-  if (t.output_type === 'image') return { error: 'Photo templates have no song.' };
   const { data, error } = await db().from('templates')
     .update({ song_prompt: songPrompt, song_instrumental: instrumental, song_mode: 'fixed', song_source: 'generated', song_status: 'queued', song_error: null })
     .eq('id', id).in('song_status', ['none', 'ready', 'error']).select('id');
@@ -428,7 +422,7 @@ export async function reorderTemplates(ids: string[]): Promise<TplState> {
   const { error } = await db().rpc('admin_reorder', { p_table: 'templates', p_ids: ids });
   if (error) return { error: error.message };
   await audit(admin.id, 'template.reorder', { type: 'template' }, { count: ids.length });
-  revalidatePath('/templates'); revalidatePath('/photo-templates');
+  revalidatePath('/templates');
   return { ok: true };
 }
 
@@ -439,7 +433,7 @@ export async function setTemplateActive(_prev: TplState, form: FormData): Promis
   const { error } = await db().from('templates').update({ is_active: active }).eq('id', id);
   if (error) return { error: error.message };
   await audit(admin.id, active ? 'template.show' : 'template.hide', { type: 'template', id });
-  revalidatePath('/templates'); revalidatePath('/photo-templates');
+  revalidatePath('/templates');
   return { ok: true };
 }
 
@@ -451,6 +445,6 @@ export async function deleteTemplate(_prev: TplState, form: FormData): Promise<T
   const { error } = await db().from('templates').delete().eq('id', id);
   if (error) return { error: error.message };
   await audit(admin.id, 'template.delete', { type: 'template', id });
-  revalidatePath('/templates'); revalidatePath('/photo-templates');
+  revalidatePath('/templates');
   redirect('/templates');
 }

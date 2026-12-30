@@ -84,6 +84,32 @@ notification (expo-notifications) when the user leaves.
 
 ## 3. ADRs
 
+### ADR-019: Credits and a Razorpay plan (2026-12-28)
+**Status:** Accepted for testing. Live money and the Play version are still to be decided.
+
+**Context:** every video was free although each one costs ElevenLabs and Shotstack money. The Play closed test shares this backend and must stay free.
+
+**Decision:** 1 video = 50 credits, first video free, ₹49 trial (100 credits, 7 days), then ₹299 a month by autopay (600 credits).
+- **Server decides:** the app never sends a price, an amount or a balance.
+- **One transaction:** `create_gift_charged` locks the wallet, takes the credits and makes the gift. `request_id` makes a retry return the same gift. A trigger returns the charge once when a gift fails.
+- **One grant path:** checkout verify, webhook and re-sync all call `billing.sync()`, which reads Razorpay itself and grants once per payment id. A missed, repeated or late webhook does no harm.
+- **Trial** = a subscription on the ₹299 plan that starts in 7 days, with a ₹49 upfront add-on.
+- **Two pots:** plan credits end with the paid period; bonus credits (admin, scratch card) never end.
+- **`CREDITS_MODE=off | optin | on`** keeps the Play test free on the same backend.
+- **One render:** a prepaid gift renders in HD directly, with no watermarked preview.
+
+**Options considered:**
+| Option | Why not (now) |
+|---|---|
+| Google Play Billing | Needed for a Play version, but slower to test and Google takes a fee. Still open |
+| Own monthly charging | We would store payment mandates and handle retries ourselves |
+| One balance number without a ledger | No proof for support, and a repeated webhook could give credits twice |
+
+**Consequences:**
+- A Razorpay build must never go to Google Play (`app.config.js` blocks it).
+- Account deletion and admin block/delete stop the autopay first, and fail if that is not possible.
+- Setup and the list before real money: `docs/RAZORPAY_SETUP.md`.
+
 ### ADR-001: Two folders (`mobile/`, `backend/`) instead of a monorepo
 **Status:** Accepted · **Date:** 2026-11-17
 
@@ -252,6 +278,18 @@ two compact-format ones to draft; the Birthday pack is re-made by `scripts/seed_
 - Full setup: `docs/BACKEND_SETUP.md`.
 
 ---
+
+## ADR-020: Prices and paywall texts from the admin (2026-12-28)
+
+**Context.** Prices were numbers in the backend and one Razorpay plan id in the environment, so a new price needed a deploy.
+
+**Decision.** Table `billing_offers`: one row per published version (trial on/off, prices, credits, days, credits per video, EN + HI texts). The newest row is the offer; the prices of old rows never change. `subscriptions.offer_id` points at the row that was bought.
+- **Subscribers keep their price and credits.** Payments and renewals are checked against the subscriber's own row (`offers.of(sub)`). Credits per video is the exception: it counts for everybody at once, and the admin page warns about it.
+- **Razorpay plans cannot be edited**, so a new monthly price makes a new plan before the row is saved; the same price and credits reuse the old plan.
+- **Nobody pays a price they did not see.** The app sends the `offerId` it shows; if it is old, `/billing/subscribe` answers 409 `offer_changed` and the app loads the new price first.
+- Texts may hold `{credits} {videos} {days} {price} {cost}`. The autopay sentence and dates are never editable; they come from the numbers.
+
+**Consequences.** The backend needs the migration `20261229000000_billing_offers.sql` before it is deployed. Price tests (A/B) would need a second "current" row.
 
 ## 4. Scale & cost (launch)
 - **Vercel:** free / Pro plan, functions up to 300 s.

@@ -31,12 +31,7 @@ const schema = z
     schedule_at: localTime.optional(),
     ends_at: localTime.optional(),
     // scratch card
-    reward_kind: z.enum(['credit', 'discount']).optional(),
     credits: z.coerce.number().int().min(1).max(10).optional(),
-    discount_mode: z.enum(['percent', 'amount']).optional(),
-    percent_off: z.coerce.number().int().min(1, 'Discount: 1–100%').max(100, 'Discount: 1–100%').optional(),
-    amount_off: z.coerce.number().int().min(1, 'Discount: ₹1–₹1000').max(1000, 'Discount: ₹1–₹1000').optional(),
-    valid_days: z.coerce.number().int().min(1).max(90).optional(),
     win_chance: z.coerce.number().int().min(1, 'Win chance: 1–100%').max(100, 'Win chance: 1–100%').optional(),
     // update the app
     update_min_version: version,
@@ -51,11 +46,6 @@ const schema = z
     if (v.audience_type === 'segment' && !v.segment) add('Pick a group of users');
     if (v.when === 'later' && !v.schedule_at) add('Pick when to send it');
     if (v.cta_label && !v.cta_route) add('Pick the screen the button opens');
-    if (v.kind === 'popup' && v.popup_type === 'scratch') {
-      if (!v.reward_kind) add('Pick the prize');
-      if (v.reward_kind === 'discount' && v.discount_mode === 'percent' && !v.percent_off) add('Enter the % off');
-      if (v.reward_kind === 'discount' && v.discount_mode === 'amount' && !v.amount_off) add('Enter the ₹ off');
-    }
     if (v.kind === 'popup' && v.popup_type === 'update' && !v.update_min_version) add('Enter the version users must have (e.g. 1.3.0)');
     const pushes = v.kind === 'push' || v.also_push;
     if (pushes && v.audience_type === 'all' && v.confirm?.trim().toUpperCase() !== 'SEND') add('Type SEND to confirm a push to all users');
@@ -84,12 +74,7 @@ function parse(form: FormData) {
     when: form.get('when') ?? 'now',
     schedule_at: opt(form.get('schedule_at')),
     ends_at: opt(form.get('ends_at')),
-    reward_kind: opt(form.get('reward_kind')),
     credits: opt(form.get('credits')),
-    discount_mode: opt(form.get('discount_mode')),
-    percent_off: opt(form.get('percent_off')),
-    amount_off: opt(form.get('amount_off')),
-    valid_days: opt(form.get('valid_days')),
     win_chance: opt(form.get('win_chance')),
     update_min_version: opt(form.get('update_min_version')),
     force: form.get('force') === 'on',
@@ -119,16 +104,8 @@ function toRow(v: Parsed) {
     cta_route: v.cta_route ?? null,
     audience,
     also_push: popup && v.also_push,
-    reward: scratch
-      ? v.reward_kind === 'credit'
-        ? { kind: 'credit', credits: v.credits ?? 1, win_chance: v.win_chance ?? 100 }
-        : {
-            kind: 'discount',
-            ...(v.discount_mode === 'amount' ? { amount_off: v.amount_off } : { percent_off: v.percent_off }),
-            valid_days: v.valid_days ?? 7,
-            win_chance: v.win_chance ?? 100,
-          }
-      : null,
+    // `credits` = videos (1–10); claim_scratch() gives the credits of one video for each.
+    reward: scratch ? { kind: 'credit', credits: v.credits ?? 1, win_chance: v.win_chance ?? 100 } : null,
     update_cfg: update ? { force: v.force, min_version: v.update_min_version, ...(v.store_url ? { store_url: v.store_url } : {}) } : null,
     schedule_at: v.when === 'later' && v.schedule_at ? istToIso(v.schedule_at) : null,
     ends_at: popup && v.ends_at ? istToIso(v.ends_at) : null,

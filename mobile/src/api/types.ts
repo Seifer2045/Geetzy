@@ -32,7 +32,6 @@ export type Template = {
   /** Category slug (same as the old occasion for the built-in ones). */
   category?: string | null;
   orientation?: Orientation;
-  outputType?: OutputType;
   songMode?: SongMode;
   /** songMode 'fixed' only: the template's shared song, played on the song screen. */
   songUrl?: string | null;
@@ -41,8 +40,6 @@ export type Template = {
   /** songMode 'fixed' only: a voice says the name over the shared song. False = it plays as it is (e.g. original audio). */
   songSpeaksName?: boolean;
   thumbUrl?: string | null;
-  /** What previewUrl points to. */
-  previewType?: 'video' | 'image';
   /** The video shows a date: the user picks day + month on the details screen (any occasion, despite the name). */
   needsBirthday?: boolean;
   /** What that date is, for the wording ("Their birthday", "Your anniversary date", "The special date"). */
@@ -60,8 +57,6 @@ export type TemplateTag = { name: string; tone: TagTone; emoji?: string };
 export type DateKind = 'birthday' | 'anniversary' | 'special';
 
 export type Orientation = 'vertical' | 'horizontal';
-/** song_video = video with a song, image = styled photo (no song). */
-export type OutputType = 'song_video' | 'image';
 /**
  * How the template's music works.
  * ai = the user makes a personal AI song · fixed = the template's own song (the user may upload their own instead)
@@ -75,14 +70,12 @@ export type Category = {
   name: string;
   emoji: string | null;
   colors: readonly [string, string];
-  outputType: OutputType;
 };
 
 export type TemplateQuery = {
   occasion?: Occasion;
   /** Category slug (admin-managed). */
   category?: string;
-  outputType?: OutputType;
   style?: TemplateStyle;
   q?: string;
 };
@@ -147,9 +140,60 @@ export type CreateGiftInput = {
   birthYear?: number | null;
   /** Paths in the Supabase `gift-uploads` bucket (uploaded by the app first). */
   photoPaths: string[];
-  /** null when the template has no song (photo templates, song mode 'none'). */
+  /** null when the template has no song (song mode 'none'). */
   song: SongSource | null;
+  /** One id per create flow: sending the same request again returns the same gift and never charges twice. */
+  requestId?: string;
 };
+
+// ───────────────────────────────────────────── credits + plan (backend services/billing.py)
+export type Billing = {
+  credits: number;
+  freeVideo: boolean;
+  unlimited: boolean;
+  canMakeVideo: boolean;
+  plan: {
+    state: 'trial' | 'active' | 'payment_failed' | 'cancelled';
+    /** The next automatic payment; null once cancelled. */
+    nextChargeAt: string | null;
+    endsAt: string | null;
+    canCancel: boolean;
+    testMode: boolean;
+    /** What THIS user pays and gets each month (kept when the price changes for new users). */
+    monthlyInr: number;
+    monthlyCredits: number;
+  } | null;
+  trialAvailable: boolean;
+  /** Today's offer (admin → Plans & pricing). */
+  prices: {
+    /** Sent back when subscribing: the server refuses if the price has changed since. */
+    offerId: number;
+    trialEnabled: boolean;
+    videoCredits: number;
+    trialInr: number;
+    trialCredits: number;
+    trialDays: number;
+    monthlyInr: number;
+    monthlyCredits: number;
+    texts?: Partial<Record<AppLanguage, OfferTexts>>;
+  };
+  history: CreditEntry[];
+};
+
+type PlanTexts = { badge: string; title: string; subtitle: string };
+/** Paywall words from the admin; may hold {credits} {videos} {days} {price} {cost} (billing/texts.ts fills them). */
+export type OfferTexts = { trial: PlanTexts; monthly: PlanTexts; benefits: string[] };
+
+export type CreditEntry = {
+  id: string;
+  kind: 'trial' | 'monthly' | 'admin' | 'scratch' | 'video' | 'free_video' | 'returned' | 'expired' | 'cleared';
+  delta: number;
+  createdAt: string;
+};
+
+export type Checkout = { keyId: string; subscriptionId: string; kind: 'trial' | 'monthly'; amountInr: number; testMode: boolean };
+export type SubscribeInput = { offerId: number };
+export type VerifyCheckoutInput = { paymentId: string; subscriptionId: string; signature: string };
 
 export type GiftStatus =
   | 'queued'
@@ -183,19 +227,19 @@ export type Gift = {
 /** Voucher price: Play charges fixed tiers, so a discount drops to the highest tier at or below it. 0 = free. */
 export type Offer = { price: number; originalPrice: number; label: string; rewardId: string; expiresAt: string };
 
-export type LibraryKind = 'video' | 'photo' | 'draft';
+export type LibraryKind = 'video' | 'draft';
 
 export type LibraryItem = {
   id: string;
   kind: LibraryKind;
   title: string;
   subtitle: string;
-  status: 'hd' | 'preview' | 'making' | 'failed' | 'draft' | 'photo';
+  status: 'hd' | 'preview' | 'making' | 'failed' | 'draft';
   progress: number;
   colors: readonly [string, string];
   giftId: string | null;
   createdAt: string;
-  /** Card picture: a frame of the gift's video, the photo itself, or the template's picture. */
+  /** Card picture: a frame of the gift's video, or the template's picture. */
   thumbUrl?: string | null;
   /** Watchable file (HD once paid, else the watermarked preview); null while making. Signed, valid ~1 h. */
   previewUrl?: string | null;

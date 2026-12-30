@@ -16,7 +16,6 @@ const schema = z.object({
   emoji: z.string().trim().max(8).optional(),
   color_from: hex,
   color_to: hex,
-  output_type: z.enum(['song_video', 'image']),
   is_active: z.boolean(),
 });
 
@@ -29,15 +28,14 @@ export async function saveCategory(_prev: CatState, form: FormData): Promise<Cat
     emoji: form.get('emoji') || undefined,
     color_from: form.get('color_from'),
     color_to: form.get('color_to'),
-    output_type: form.get('output_type'),
     is_active: form.get('is_active') === 'on',
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
   const { id, ...fields } = parsed.data;
 
   if (id) {
-    // slug and output type are fixed after creation (templates + the app depend on them)
-    const { slug: _s, output_type: _o, ...editable } = fields;
+    // the slug is fixed after creation (templates + the app depend on them)
+    const { slug: _s, ...editable } = fields;
     const { error } = await db().from('categories').update(editable).eq('id', id);
     if (error) return { error: error.message };
     await audit(admin.id, 'category.update', { type: 'category', id }, editable);

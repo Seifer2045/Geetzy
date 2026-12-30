@@ -9,7 +9,7 @@ import { TagBadge } from './TagBadge';
 
 export type PickTemplate = {
   id: string; name: string; thumb: string | null; colors: [string, string]; price: number;
-  live: boolean; isPhoto: boolean; categoryId: string | null; category: string;
+  live: boolean; categoryId: string | null; category: string;
 };
 export type HomeItem = { id: string; tagId: string | null; template: PickTemplate };
 
@@ -130,7 +130,6 @@ function HomeRow({
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
           {t.category && <span>{t.category}</span>}
           <span>· {t.price === 0 ? 'Free' : `₹${t.price}`}</span>
-          {t.isPhoto && <span className="pill py-0 text-[10px]">Photo</span>}
           {!t.live && <span className="pill py-0 text-[10px] text-gold">Not in app (draft / hidden)</span>}
         </div>
       </div>

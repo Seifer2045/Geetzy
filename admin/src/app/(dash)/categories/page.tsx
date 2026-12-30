@@ -7,7 +7,8 @@ export default async function CategoriesPage() {
   const admin = await requireAdmin();
   const { data, error } = await db()
     .from('categories')
-    .select('id,slug,name,emoji,color_from,color_to,output_type,is_active')
+    .select('id,slug,name,emoji,color_from,color_to,is_active')
+    .eq('output_type', 'song_video')
     .order('sort_order');
   if (error) throw new Error(error.message);
   const cats = (data ?? []) as CategoryRow[];
@@ -17,7 +18,7 @@ export default async function CategoriesPage() {
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">Categories</h1>
         <p className="text-sm text-ink-muted">
-          Drag ⠿ to change the order shown in the app. “Show” off hides it. Video and Photo categories appear in separate sections.
+          Drag ⠿ to change the order shown in the app. “Show” off hides it.
         </p>
       </div>
       <CategorySortable cats={cats} canDelete={admin.role === 'super'} />
